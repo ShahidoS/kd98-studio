@@ -125,6 +125,9 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+for stream in (sys.stdout, sys.stderr):
+    stream.reconfigure(errors="backslashreplace")
+
 LIMIT = 8_000_000
 
 parser = argparse.ArgumentParser()

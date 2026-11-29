@@ -20,7 +20,7 @@ FIRMWARE = (
     "README.md", "build_patch.py", "flash.py", "frames.py", "requirements.txt",
     "test_edge.py", "test_emulator.py", "thumb.s", "transfer.py",
 )
-DOCS = ("edge-map.json", "publish.md", "release-v0.1.0.md", "rgbpack-sdk.md", "studio-preview.png", "usb-protocol.md")
+DOCS = ("edge-map.json", "publish.md", "release-v0.1.1.md", "rgbpack-sdk.md", "studio-preview.png", "usb-protocol.md")
 TESTS = ("browser.cjs", "effects_smoke.py", "rgbpack_sdk.py", "timing.py")
 BINARY = {".ico", ".png"}
 

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,8 @@ source.write_text(json.dumps(root,ensure_ascii=False),encoding="utf-8")
 builder=temp/"build_rgbpack.py"
 builder.write_text(blocks("python")[0],encoding="utf-8")
 output=temp/"neon-demo.rgbpack"
-subprocess.run([sys.executable,str(builder),str(source),str(output),"--studio-dir",str(studio)],check=True)
+subprocess.run([sys.executable,str(builder),str(source),str(output),"--studio-dir",str(studio)],
+               env={**os.environ,"PYTHONIOENCODING":"cp1252"},check=True)
 with ZipFile(output) as packaged:
     assert packaged.namelist()==["scenes.json"]
 scenes=import_pack(output.read_bytes())

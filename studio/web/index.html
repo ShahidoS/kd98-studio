@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akko Studio</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="alternate icon" href="/akko-studio.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/editor.js" defer></script>
+  <script src="/pro.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><img src="/logo.svg" width="32" height="32" alt=""><strong>Akko Studio</strong></div>
+    <div class="device-name"><span class="device-line"></span>5087S V2</div>
+    <div class="header-actions">
+      <span id="save-state" role="status">Сохранено</span>
+      <details class="menu" id="json-menu">
+        <summary class="button json-button">JSON</summary>
+        <div class="dropdown">
+          <button data-action="import">Загрузить сцену JSON…</button>
+          <button data-action="template">Скачать шаблон JSON</button>
+          <button data-action="export">Выгрузить текущую сцену</button>
+          <button data-action="pack-import">Загрузить пакет сцен…</button>
+          <button data-action="pack-export">Выгрузить библиотеку .rgbpack</button>
+        </div>
+      </details>
+      <span id="usb-state" class="usb-state" role="status"><i></i><span>Предпросмотр</span></span>
+      <button id="usb-button" class="button primary" data-icon="usb">На клавиатуру</button>
+      <details class="menu" id="app-menu">
+        <summary class="icon-button" data-icon="more" aria-label="Меню приложения"></summary>
+        <div class="dropdown">
+          <button data-pro="calibrate">Яркость и калибровка</button>
+          <button data-pro="edge-map">Карта боковых диодов</button>
+          <button data-pro="rules">Автоматизация</button>
+          <button data-pro="diagnostics">Диагностика и источники</button>
+          <button data-action="tray" hidden>Свернуть в трей</button>
+          <button data-action="quit">Выйти из Studio</button>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="library" aria-label="Библиотека">
+      <section class="library-section scenes-section">
+        <div class="section-title"><h2>Сцены</h2><button id="new-scene" class="icon-button subtle" data-icon="plus" aria-label="Новая сцена" title="Новая сцена"></button></div>
+        <div class="search-row"><input id="scene-filter" type="search" placeholder="Поиск по сценам и тегам" aria-label="Поиск сцен"><button class="button small" id="favorite-filter" aria-label="Только избранное" aria-pressed="false">★</button></div>
+        <div id="scenes" class="scenes"></div>
+      </section>
+      <section class="library-section effect-section">
+        <div class="section-title"><h2>Эффекты</h2></div>
+        <div class="search-row"><input id="effect-filter" type="search" placeholder="Найти эффект" aria-label="Поиск эффектов"></div>
+        <div id="effects"></div>
+      </section>
+    </aside>
+    <section class="editor" aria-label="Редактор сцены">
+      <div class="scene-header">
+        <input id="scene-name" class="scene-name" maxlength="65" aria-label="Название сцены" spellcheck="false">
+        <div class="scene-tools">
+          <button class="button small" data-pro="quick">Мастер</button>
+          <button class="button small" id="compare" aria-pressed="false" title="Сравнить с состоянием до правок">A/B</button>
+          <select id="color-mode" aria-label="Режим цвета" title="В точном режиме верхний слой задаёт цвет клавиши">
+            <option value="exact">Точные цвета</option>
+            <option value="smooth">Плавные цвета</option>
+          </select>
+          <details class="menu" id="scene-menu">
+            <summary class="icon-button" data-icon="more" aria-label="Меню сцены"></summary>
+            <div class="dropdown">
+              <button data-action="clone-scene">Дублировать сцену</button>
+              <button data-pro="favorite" id="favorite-scene">Добавить в избранное</button>
+              <button data-pro="tags">Редактировать теги</button>
+              <button data-action="delete-scene" class="danger">Удалить сцену</button>
+            </div>
+          </details>
+        </div>
+      </div>
+      <section class="preview" aria-label="Предпросмотр">
+        <div class="preview-head">
+          <h2 data-icon="keyboard">Предпросмотр</h2>
+          <div class="canvas-tools">
+            <button class="button small" data-pro="glow" aria-pressed="false" title="Включить декоративное свечение">Свечение</button>
+            <button class="button small" data-pro="pick-color" title="Снять цвет с раскладки">Пипетка</button>
+          </div>
+          <button id="sample-key" class="button action-muted" data-icon="zap">Проверить на G</button>
+        </div>
+        <div class="stage" id="stage">
+          <div id="keyboard" class="keyboard" aria-label="Раскладка Akko 5087S V2"></div>
+        </div>
+        <div class="preview-foot">
+          <span id="keyboard-hint">Нажми клавишу для проверки отклика</span>
+          <small class="side-note" id="edge-note" title="Настройки соответствия позиций доступны в карте боковых диодов.">Боковины · предпросмотр</small>
+          <button id="finish-edit" class="button small" hidden>Готово</button>
+        </div>
+      </section>
+      <section class="timeline" aria-label="Шкала времени">
+        <div class="transport">
+          <button id="play" class="icon-button transport-play" data-icon="pause" aria-label="Пауза"></button>
+          <button id="restart" class="icon-button subtle" data-icon="rewind" aria-label="В начало" title="В начало"></button>
+          <span id="timecode" class="timecode">0,00 <span>/ 4,00 с</span></span>
+          <div class="transport-spacer"></div>
+          <label class="toggle-label"><input id="loop" type="checkbox" checked><span class="switch"></span>Повтор</label>
+          <div class="transport-divider"></div>
+          <label class="duration-field"><input id="duration" aria-label="Длительность сцены" type="number" min="0.5" max="60" step="0.1"><span>с</span></label>
+        </div>
+        <div class="timeline-header"><h2>Шкала времени</h2><span id="timeline-detail"></span>
+          <button class="button small" id="timeline-toggle" aria-controls="tracks" aria-expanded="true">Свернуть</button></div>
+        <div id="tracks" class="tracks"></div>
+        <details class="audio-panel"><summary>Аудиомонитор</summary><div class="audio-content"><div id="audio-meter" aria-label="16 полос спектра"></div>
+          <button class="button small" id="audio-toggle">Захватывать звук</button><small id="audio-status"></small></div></details>
+      </section>
+    </section>
+    <aside class="inspector-panel" aria-label="Слои и настройки">
+      <section class="layer-section">
+        <div class="section-title"><h2>Слои</h2>
+          <details class="menu" id="layers-menu">
+            <summary class="icon-button subtle" data-icon="plus" aria-label="Добавить слой"></summary>
+            <div id="add-layer-menu" class="dropdown"></div>
+          </details>
+        </div>
+        <div id="layers" class="layers"></div>
+        <div id="layer-actions" class="layer-actions">
+          <button class="icon-button subtle" data-layer-action="up" data-icon="arrowUp" title="Поднять слой" aria-label="Поднять слой"></button>
+          <button class="icon-button subtle" data-layer-action="down" data-icon="arrowDown" title="Опустить слой" aria-label="Опустить слой"></button>
+          <div></div>
+          <button class="icon-button subtle" data-layer-action="duplicate" data-icon="copy" title="Дублировать слой" aria-label="Дублировать слой"></button>
+          <button class="icon-button subtle" data-layer-action="remove" data-icon="trash" title="Удалить слой" aria-label="Удалить слой"></button>
+        </div>
+      </section>
+      <section id="properties" class="properties" aria-label="Свойства слоя"></section>
+    </aside>
+  </main>
+  <input type="file" id="scene-file" accept=".json,application/json" hidden>
+  <input type="file" id="pack-file" accept=".zip,.rgbpack,application/zip" hidden>
+  <input type="file" id="media-file" accept="image/gif,image/webp,video/mp4,image/png" hidden>
+  <input type="file" id="edge-map-file" accept=".json,application/json" hidden>
+  <dialog id="pro-dialog"><div id="pro-dialog-body"></div><div class="dialog-actions"><button class="button" data-pro="dialog-close">Закрыть</button></div></dialog>
+  <canvas id="preset-preview" width="227" height="95" hidden aria-hidden="true"></canvas>
+  <div id="notice" role="status" class="notice" hidden></div>
+</body>
+</html>

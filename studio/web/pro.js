@@ -4,7 +4,7 @@ const CURVES={linear:"Линейная", smooth:"Плавная", ease_in:"Ус�
 const SPACES={oklch:"OKLCH",hsv:"HSV",rgb:"Линейный RGB"};
 const MASKS={alpha:"Альфа",alpha_invert:"Инверсия альфы",luma:"Яркость",luma_invert:"Инверсия яркости"};
 const GROUP_LABELS={all:"Всё",keys:"Клавиши",sides:"Боковины",side_left:"Левая",side_right:"Правая",
-  wasd:"WASD",arrows:"Стрелки",f_row:"F-ряд",numbers:"Цифры",modifiers:"Модификаторы"};
+  wasd:"WASD",arrows:"Стрелки",f_row:"F-ряд",numbers:"Цифры",numpad:"Цифровой блок",modifiers:"Модификаторы"};
 const palettes=[["#FFFFFF","#00FFFF","#FF00FF"],["#0000FF","#00FFFF","#FFFFFF"],["#FF0000","#FF8000","#FFFF00"],
   ["#00FF00","#FFFF00","#FFFFFF"],["#FF00FF","#0000FF","#00FFFF"],["#FFFFFF","#FF0000","#0000FF"]];
 let lights=[], coordinates=[], groups={}, bindingSources=[], bindingLimits={}, rules=[], conditions=[], gameToken="";
@@ -14,12 +14,10 @@ let galleryItem, galleryTimer, galleryAnimation;
 const captures=new Map(), heldKeys=new Set();
 const shaders=new Map();
 let shaderSignals={}, sourceTimes={};
-let edgeInfo, edgeColumn, edgePixels=new Set(), edgeDialog=false;
 
 function initializePro(data) {
   lights=data.lights; groups=data.groups; coordinates=data.positions; bindingSources=data.bindings; bindingLimits=data.limits;
   rules=data.rules; conditions=data.conditions; gameToken=data.gameToken;
-  edgeInfo=data.edge;
   for (const [kind,info] of Object.entries(data.catalog)) TYPES[kind]={...info,...TYPES[kind]};
   $("audio-meter").innerHTML="<i></i>".repeat(16);
 }
@@ -75,18 +73,6 @@ function historyStep(reverse) {
   applyPaletteMode(); chooseLayer(layerEntry(activeLayer)?activeLayer:scene.layers.at(-1)?.id); change(); replay=false;
 }
 
-function appendSides() {
-  lights.slice(layout.length).forEach((light,n)=>{
-    const key=document.createElement("button");
-    key.className="side-key"; key.type="button"; key.dataset.key=layout.length+n;
-    key.title=(light.zone==="side_left"?"Левая":"Правая")+" боковина, диод "+(n%12+1);
-    key.setAttribute("aria-label",key.title);
-    key.style.setProperty("--side-x",light.zone==="side_left"?".9%":"98.2%");
-    key.style.setProperty("--side-y",(9+(n%12)*7.35)+"%");
-    $("keyboard").append(key); keys.push(key);
-  });
-}
-
 const optionsFor=values=>Object.fromEntries(values.map(value=>[value,value]));
 const knob=(label,key,value,min,max,step)=>`<label class="field"><span>${label}</span><input data-pro-number="${key}" type="number" value="${value}" min="${min}" max="${max}" step="${step}"></label>`;
 const togglePro=(label,key,value)=>`<label class="toggle-label"><input type="checkbox" data-check="${key}" ${value?"checked":""}><span class="switch"></span>${label}</label>`;
@@ -111,7 +97,6 @@ function proProperties(layer) {
     if (clock==="continuous" && !["strobe","media_gif"].includes(effect))
       extra+=`<label class="field"><span>Длительность шага, с</span><input type="number" data-period-seconds min=".25" max="600" step=".25" value="${(layer.period_ms??scene.duration)/1000}"></label>`;
   }
-  if (["contour","contour_chase","contour_breathe"].includes(effect)) extra+=togglePro("Добавить боковины","include_sides",layer.include_sides);
   if (effect==="strobe") extra+=range("Частота","frequency",layer.frequency??2.5,.25,5,.25," Гц")+
     '<small class="pro-hint">Мигание. Максимум 5 вспышек в секунду.</small>';
   if (effect==="marquee") extra+=fieldText("Текст латиницей","message",layer.message??"AKKO RGB");
@@ -171,8 +156,8 @@ function jsonDialog(name,body,help,action) {
 
 function diagnosticText() {
   return [`Рендер ${diagnostic.fps??0} FPS · USB ${diagnostic.hid??0} FPS из 15 · CPU ${diagnostic.cpu??0}%`,
-    output?"Программный режим USB":"Заводской режим клавиатуры / предпросмотр",diagnostic.audio||"Захват звука выключен",
-    ...(diagnostic.reports??[]).map(packet=>`USB #${packet.sequence} · ${packet.bytes} байт цветов`)].join("\n");
+    output?"Программный режим USB":"Предпросмотр",diagnostic.audio||"Захват звука выключен",
+    ...(diagnostic.reports??[]).map(packet=>`USB #${packet.sequence} · ${packet.bytes} байт данных кадра`)].join("\n");
 }
 
 function proSnapshot(frame) {
@@ -182,10 +167,6 @@ function proSnapshot(frame) {
     sourceTimes=frame.sourceTimes??{};
     for (const task of shaders.values()) task.pump();
     for (const capture of captures.values()) capture.pump?.();
-  }
-  if (frame.edge) {
-    edgeInfo=frame.edge;
-    renderEdgeStatus();
   }
   if ($("audio-meter").closest("details").open) [...$("audio-meter").children].forEach((bar,n)=>bar.style.setProperty("--level",(100*(frame.audio?.[n]??0))+"%"));
   $("audio-status").textContent=diagnostic.audio??"";
@@ -254,17 +235,6 @@ function startProHandlers() {
   $("media-file").onchange=event=>safely(async()=>{
     const file=event.target.files[0]; event.target.value=""; if (file&&mediaTarget) await loadMedia(file,mediaTarget);
   });
-  $("edge-map-file").onchange=event=>safely(async()=>{
-    const file=event.target.files[0]; event.target.value=""; if (!file) return;
-    if (file.size>10000) throw new Error("Файл карты слишком велик.");
-    const data=JSON.parse(await file.text());
-    if (data.format!=="akko-studio.edge-map"||data.version!==1||data.device!==1495)
-      throw new Error("Ожидалась карта Akko Studio для устройства 1495.");
-    edgeInfo=await post("edge",{action:"import",map:data.map});
-    edgeColumn=nextUnrecorded();
-    edgePixels=new Set(edgeInfo.map[edgeColumn]??[]);
-    showEdgeMap();
-  });
   $("compare").onclick=()=>safely(async()=>{
     await save();
     comparing=!comparing; $("compare").setAttribute("aria-pressed",String(comparing));
@@ -295,18 +265,6 @@ function startProHandlers() {
   $("properties").addEventListener("change",handleProInput);
   $("stage").addEventListener("pointerdown",shapeStart);
   $("tracks").addEventListener("pointerdown",frameDragStart);
-  $("pro-dialog").addEventListener("close",()=>{
-    if (edgeDialog) {
-      edgeDialog=false;
-      safely(()=>post("edge",{action:"stop"}));
-    }
-  });
-  if (new URLSearchParams(location.search).get("edge")==="map") {
-    edgeColumn=nextUnrecorded();
-    edgePixels=new Set(edgeInfo.map[edgeColumn]??[]);
-    showEdgeMap();
-    safely(()=>stepEdge("edge-probe"));
-  }
   document.addEventListener("pointermove",shapeMove);
   document.addEventListener("pointerup",shapeEnd);
   document.addEventListener("pointercancel",shapeEnd);
@@ -390,7 +348,6 @@ const defaultStops=layer=>[{pos:0,color:layer.color},{pos:1,color:layer.color2}]
 async function proAction(name,button,event) {
   const layer=selected();
   if (name==="dialog-close") return $("pro-dialog").close();
-  if (name.startsWith("edge-")) return stepEdge(name,button);
   if (name==="favorite") { scene.favorite=!scene.favorite; change(); return renderLibrary(); }
   if (name==="tags") return openDialog(`<h2>Теги сцены</h2><label class="field">Через запятую <input id="scene-tags" value="${escaped(scene.tags.join(", "))}"></label>${buttonPro("save-tags","Сохранить")}`);
   if (name==="save-tags") { scene.tags=$("scene-tags").value.split(",").map(tag=>tag.trim().slice(0,24)).filter(Boolean).slice(0,12); change(); }
@@ -404,7 +361,7 @@ async function proAction(name,button,event) {
   if (["rectangle","lasso"].includes(name)) { editMode=name; return refreshEditMode(); }
   if (name==="quick") return showQuick();
   if (name==="quick-go") {
-    const effects=["quick-bg","quick-react","quick-side"].map(field=>$(field).value).filter(Boolean).map(makeLayer);
+    const effects=["quick-bg","quick-react"].map(field=>$(field).value).filter(Boolean).map(makeLayer);
     const colors=palettes[Number($("quick-palette").value)];
     effects.forEach((item,i)=>{ item.color=colors[i%colors.length]; item.color2=colors[(i+1)%colors.length]; });
     await save();
@@ -507,14 +464,13 @@ function showQuick() {
   openDialog(`<h2>Быстрая сборка</h2><label class="field">Имя <input id="quick-name" maxlength="65" value="Новая сцена"></label>
     <label class="field">Фон <select id="quick-bg">${options(filter(["Фоновые","Частицы","Контур и ретро"]),"solid")}</select></label>
     <label class="field">Нажатие <select id="quick-react">${options(filter(["По нажатию"]),"ripple")}</select></label>
-    <label class="field">Боковины <select id="quick-side">${options(filter(["Боковины"]),"side_scanner")}</select></label>
     <label class="field">Палитра <select id="quick-palette">${options(["Белый неон","Лёд","Огонь","Лайм","Пурпур","Сигнальные цвета"],"0")}</select></label>
     ${buttonPro("quick-go","Открыть в редакторе")}`);
 }
 
 function showCalibration() {
   const s=scene.settings;
-  openDialog(`<h2>Яркость и калибровка</h2><p>Для вывода на боковины сначала сохрани карту PWM-позиций.</p>
+  openDialog(`<h2>Яркость и калибровка</h2>
     <div class="cols3">${knob("Яркость","brightness",s.brightness,0,1,.01)}${knob("Гамма","gamma",s.gamma,1,2.6,.05)}
       ${knob("Кроссфейд, мс","crossfade",s.crossfade,0,800,25)}</div>
     ${Object.entries(s.zones).map(([zone,value])=>`<h3>${SCOPES[zone]}</h3><div class="cols4">
@@ -523,98 +479,6 @@ function showCalibration() {
     <label class="toggle-label"><input id="dither" type="checkbox" ${s.dither?"checked":""}><span class="switch"></span>Дизеринг в плавном предпросмотре</label>
     <div class="pro-buttons">${["#FF0000","#00FF00","#0000FF","#FFFFFF",""].map(color=>buttonPro("test-color",color||"Убрать заливку",'data-color-value="'+color+'"')).join("")}</div>
     ${buttonPro("save-calibration","Сохранить")}`);
-}
-
-function nextUnrecorded() {
-  return edgeInfo.columns.find(column=>!(column in edgeInfo.map))??edgeInfo.columns[0];
-}
-
-function edgeButtonState(column) {
-  return column in edgeInfo.map ? "Поз. "+column+" ✓" : "Поз. "+column;
-}
-
-function showEdgeMap() {
-  const used=new Set(Object.entries(edgeInfo.map).filter(([col])=>Number(col)!==edgeColumn).flatMap(([,values])=>values));
-  const strips=["Левая боковина","Правая боковина"].map((label,side)=>`<div class="edge-strip">
-    <strong>${label}</strong><div>${Array.from({length:12},(_,i)=>{
-      const index=layout.length+side*12+i;
-      return buttonPro("edge-pixel",i+1,`data-index="${index}" aria-pressed="${edgePixels.has(index)}" aria-label="${label}, диод ${i+1}" ${used.has(index)?"disabled":""}`);
-    }).join("")}</div></div>`).join("");
-  const index=edgeInfo.columns.indexOf(edgeColumn)+1;
-  openDialog(`<h2>Карта боковых диодов</h2>
-    <small class="pro-hint">Смотри на клавиатуру сверху как при печати. Номер 1 ближе к F-ряду, 12 ближе к себе. Отметь все диоды, которые светятся зелёным, и сохрани позицию.</small>
-    <div class="edge-positions">${edgeInfo.columns.map(column=>buttonPro("edge-select",edgeButtonState(column),
-      `data-column="${column}" aria-pressed="${column===edgeColumn}"`)).join("")}</div>
-    <div class="edge-heading"><strong>Проверка ${index} из 12</strong><span id="edge-status" role="status"></span></div>
-    <div class="edge-strips">${strips}</div>
-    <div class="pro-buttons">${buttonPro("edge-probe","Зажечь на 10 с")}${buttonPro("edge-record","Сохранить и далее")}
-      ${buttonPro("edge-unlit","Ничего не загорелось")}${buttonPro("edge-stop","Погасить тест")}</div>
-    <p class="edge-count">Проверено ${Object.keys(edgeInfo.map).length} из 12 · отмечено ${Object.values(edgeInfo.map).flat().length} из 24 диодов</p>
-    <div class="pro-buttons">${buttonPro("edge-enable",edgeInfo.enabled?"Отключить вывод боковин":"Включить вывод боковин",edgeInfo.ready?"":"disabled")}
-      ${buttonPro("edge-export","Скачать карту")}${buttonPro("edge-import","Загрузить карту")}</div>`);
-  edgeDialog=true;
-  renderEdgeStatus();
-}
-
-function renderEdgeStatus() {
-  const probe=edgeInfo.probe;
-  $("edge-note").textContent=output&&edgeInfo.supported&&edgeInfo.enabled?"Боковины · USB":"Боковины · предпросмотр";
-  if (!edgeDialog||!$("edge-status")) return;
-  const text=probe.status==="error"?probe.detail:probe.status==="live"?
-    "Поз. "+probe.position+" · горит "+Math.ceil(probe.remaining)+" с":
-    probe.status==="connecting"?"Подключение…":"Готово к тесту";
-  $("edge-status").textContent=text;
-}
-
-async function stepEdge(name,button) {
-  if (name==="edge-map") {
-    edgeColumn=nextUnrecorded();
-    edgePixels=new Set(edgeInfo.map[edgeColumn]??[]);
-    return showEdgeMap();
-  }
-  if (name==="edge-pixel") {
-    const index=Number(button.dataset.index);
-    if (edgePixels.has(index)) edgePixels.delete(index);
-    else edgePixels.add(index);
-    return button.setAttribute("aria-pressed",String(edgePixels.has(index)));
-  }
-  if (name==="edge-stop") return post("edge",{action:"stop"});
-  if (name==="edge-import") return $("edge-map-file").click();
-  if (name==="edge-export") {
-    const map={format:"akko-studio.edge-map",version:1,device:1495,map:edgeInfo.map};
-    const url=URL.createObjectURL(new Blob([JSON.stringify(map,null,2)],{type:"application/json"}));
-    const anchor=document.createElement("a");
-    anchor.href=url; anchor.download="Akko-Studio-edge-map.json"; anchor.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-    return;
-  }
-  if (name==="edge-select") {
-    edgeColumn=Number(button.dataset.column);
-    edgePixels=new Set(edgeInfo.map[edgeColumn]??[]);
-    showEdgeMap();
-    return stepEdge("edge-probe");
-  }
-  if (name==="edge-probe") {
-    edgeInfo=await post("edge",{action:"probe",column:edgeColumn});
-    return renderEdgeStatus();
-  }
-  if (name==="edge-record" || name==="edge-unlit") {
-    if (name==="edge-record"&&!edgePixels.size) throw new Error("Отметь диоды или выбери «Ничего не загорелось».");
-    await post("edge",{action:"stop"});
-    edgeInfo=await post("edge",{action:"record",column:edgeColumn,pixels:name==="edge-unlit"?[]:[...edgePixels]});
-    if (Object.keys(edgeInfo.map).length===edgeInfo.columns.length) {
-      showEdgeMap();
-      return alertText("Все 12 позиций записаны.");
-    }
-    edgeColumn=nextUnrecorded();
-    edgePixels=new Set(edgeInfo.map[edgeColumn]??[]);
-    showEdgeMap();
-    return stepEdge("edge-probe");
-  }
-  if (name==="edge-enable") {
-    edgeInfo=await post("edge",{action:"enable",on:!edgeInfo.enabled});
-    showEdgeMap();
-  }
 }
 
 function selectGroup(name) {

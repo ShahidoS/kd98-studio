@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 dist/
 profile.json
+profile-kd98.json
 *.tmp
 *.log
 *.vendor

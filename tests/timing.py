@@ -8,6 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"studio"))
 from catalog import FREE_RUNNING, PERIODIC
 from engine import Renderer, Strike, normalize
+from geometry import KEYS, LIGHTS, NAMES
 from scene_format import export_pack, import_pack, parse_scene
 import studio
 
@@ -47,7 +48,7 @@ with patch.object(studio.threading.Thread,"start"),patch.object(studio,"WindowsS
     app=studio.Studio(None)
 spec=js["layers"][0]
 packet={"id":"test","kind":"shader","scene":"scene","run":"A"}
-frame=base64.b64encode(bytes([255,0,0,255])*112).decode()
+frame=base64.b64encode(bytes([255,0,0,255])*len(LIGHTS)).decode()
 app.media_frame({**packet,"start":True,"source":spec["shader"]})
 app.media_frame({**packet,"rgb":frame})
 app.media_frame({**packet,"run":"B","start":True,"source":spec["shader"]})
@@ -85,16 +86,16 @@ for color_mode in ("exact","smooth"):
             {"kind":"ripple","scope":"keys","blend":"replace","color":"#FF0000","color2":"#FF0000","width":1.5},
             {"kind":"bounce","scope":"keys","blend":"replace","color":"#0000FF","color2":"#0000FF","width":1.5}]
     renderer=Renderer({"colorMode":color_mode,"layers":layers})
-    white=bytes.fromhex("ffffff")*112
+    white=bytes.fromhex("ffffff")*len(LIGHTS)
     assert renderer.render(150,(),1.)==white
-    hit=renderer.render(150,(Strike(56,1.),),1.17)
-    key_colors={hit[i:i+3] for i in range(0,264,3)}
+    hit=renderer.render(150,(Strike(NAMES["G"],1.),),1.17)
+    key_colors={hit[i:i+3] for i in range(0, len(KEYS) * 3, 3)}
     assert key_colors=={bytes.fromhex(color) for color in ("ffffff","ff0000","0000ff")}
-    assert renderer.render(150,(Strike(56,1.),),2.)==white
+    assert renderer.render(150,(Strike(NAMES["G"],1.),),2.)==white
     layers[1]["color"]=layers[1]["color2"]="#000000"
     renderer=Renderer({"colorMode":color_mode,"layers":layers})
-    hit=renderer.render(150,(Strike(56,1.),),1.17)
-    assert any(hit[i:i+3]==bytes(3) for i in range(0,264,3))
+    hit=renderer.render(150,(Strike(NAMES["G"],1.),),1.17)
+    assert any(hit[i:i+3]==bytes(3) for i in range(0, len(KEYS) * 3, 3))
 
 for field,value in (("cycles",1.5),("period_ms",0),("clock","bad")):
     raw=scene("wave","scene")

@@ -1,4 +1,4 @@
-"""Receive key-down positions from one Akko USB model while output is enabled."""
+"""Receive key-down positions from the wired Dark Project KD98 while output is enabled."""
 
 import ctypes as c
 from ctypes import wintypes as w
@@ -6,6 +6,7 @@ import sys
 import threading
 import uuid
 
+from device import WindowsUsb
 from keys import decode_scan
 
 
@@ -22,7 +23,7 @@ class RawDevice(c.Structure):
     _fields_ = [("page", w.USHORT), ("usage", w.USHORT), ("flags", w.DWORD), ("window", w.HWND)]
 
 
-class AkkoInput:
+class KeyboardInput:
     def __init__(self, press, release=None):
         self.press = press
         self.release = release or (lambda key: None)
@@ -34,7 +35,7 @@ class AkkoInput:
     def start(self):
         self.error = None
         self.ready.clear()
-        self.thread = threading.Thread(target=self._run, name="Akko Raw Input", daemon=True)
+        self.thread = threading.Thread(target=self._run, name="KD98 Raw Input", daemon=True)
         self.thread.start()
         if not self.ready.wait(3):
             raise RuntimeError("Windows не запустила фоновый ввод.")
@@ -59,6 +60,7 @@ class AkkoInput:
     def _message_loop(self):
         if sys.platform != "win32":
             raise RuntimeError("требуется Windows")
+        usb = WindowsUsb()
         user = c.WinDLL("user32", use_last_error=True)
         kernel = c.WinDLL("kernel32", use_last_error=True)
         procedure = c.WINFUNCTYPE(c.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
@@ -97,7 +99,7 @@ class AkkoInput:
                 if device and get_info(device, 0x20000007, None, c.byref(length)) != failed and length.value:
                     buffer = c.create_unicode_buffer(length.value)
                     if get_info(device, 0x20000007, buffer, c.byref(length)) != failed:
-                        valid = "VID_3151&PID_4010&" in buffer.value.upper()
+                        valid = usb.is_keyboard(buffer.value)
                 cache[device] = valid
             return cache[device]
 
@@ -124,8 +126,7 @@ class AkkoInput:
                                 held.discard(token)
                                 self.release(key)
                             elif token not in held:
-                                if event.virtual != 0x13:
-                                    held.add(token)
+                                held.add(token)
                                 self.press(key)
             elif message == 0x0010:  # WM_CLOSE
                 destroy(window)
@@ -135,7 +136,7 @@ class AkkoInput:
                 return 0
             return default(window, message, parameter, raw)
 
-        name = "AkkoStudio_" + uuid.uuid4().hex
+        name = "KD98Studio_" + uuid.uuid4().hex
         if not register_class(c.byref(WindowClass(procedure=window_proc, instance=instance, name=name))):
             raise c.WinError(c.get_last_error())
         try:

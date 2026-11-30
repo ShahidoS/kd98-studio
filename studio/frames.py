@@ -1,38 +1,59 @@
-"""Encode offline fixtures for the v502 RAM-only RGB background layer."""
+"""Build and exchange Dark Project KD98 live RGB reports."""
 
-import struct
+import time
 
+from device import DeviceError, REPORT_SIZE
 
-ROWS, COLS = 6, 21
-BYTES_PER_PAGE = 54
-FRAME_SIZE = ROWS * COLS * 3
-BEGIN, COMMIT, DISABLE = 0x80, 0x81, 0x82
-EDGE, EDGE_DISABLE = 0x83, 0x84
-EDGE_COLUMNS = (0, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16)
-EDGE_FRAME_SIZE = 3 * len(EDGE_COLUMNS)
-EDGE_SIGNATURE = b"EDG1"
-EDGE_SIGNATURE_OFFSET = 12
-
-
-def report(operation, sequence, data=b""):
-    if len(data) > BYTES_PER_PAGE:
-        raise ValueError("A report carries up to 54 color bytes")
-    header = b"\x0fRGB\x01" + bytes((operation, sequence))
-    checksum = (0xFF - (sum(header) & 0xFF)).to_bytes(1, "little")
-    return header + checksum + struct.pack("<H", sum(data)) + data.ljust(BYTES_PER_PAGE, b"\x00")
+ROWS = 6
+PAGES = 8
+QUAD_SIZE = 4
+FRAME_SIZE = REPORT_SIZE * PAGES
+RGB_MAX_INDEX = FRAME_SIZE // QUAD_SIZE - 1
+START, FINISH, READ_LEDS = 0x20, 0x02, 0xF5
+PAGE_INTERVAL = .002
 
 
-def frame_reports(frame, sequence):
-    """Yield begin, seven pages and commit for a column-major 6×21 RGB frame."""
+def command(opcode, pages=0):
+    return bytes((4, opcode, 0, 0, 0, 0, 0, 0, pages)).ljust(REPORT_SIZE, b"\0")
+
+
+def acknowledge(bus, opcode, pages=0, delay=.005):
+    request = command(opcode, pages)
+    bus.write(request)
+    deadline = time.monotonic() + .08
+    while True:
+        time.sleep(delay)
+        reply = bus.read()
+        if reply[:3] == request[:3] and reply[3] == 1 and reply[8] == pages:
+            return
+        if time.monotonic() >= deadline:
+            raise DeviceError(f"KD98 не подтвердила команду 04 {opcode:02X}.")
+
+
+def write_frame(bus, frame):
     if len(frame) != FRAME_SIZE:
-        raise ValueError(f"A complete frame has {FRAME_SIZE} RGB bytes")
-    yield report(BEGIN, sequence)
-    for page, offset in enumerate(range(0, FRAME_SIZE, BYTES_PER_PAGE)):
-        yield report(page, sequence, frame[offset:offset + BYTES_PER_PAGE])
-    yield report(COMMIT, sequence)
+        raise ValueError(f"KD98 ожидает кадр из {FRAME_SIZE} байт.")
+    acknowledge(bus, START, PAGES)
+    for offset in range(0, FRAME_SIZE, REPORT_SIZE):
+        bus.write(frame[offset:offset + REPORT_SIZE])
+        time.sleep(PAGE_INTERVAL)
+    acknowledge(bus, FINISH)
 
 
-def edge_report(colors, sequence=0):
-    if len(colors) != EDGE_FRAME_SIZE:
-        raise ValueError("An edge frame has 12 RGB positions.")
-    return report(EDGE, sequence, colors)
+def read_leds(bus):
+    """Read the current Sonix palette for diagnostics."""
+    pages = 9
+    acknowledge(bus, READ_LEDS, pages, delay=.012)
+    try:
+        colors = {}
+        for page in range(pages):
+            time.sleep(.004)
+            reply = bus.read()
+            for offset in range(0, REPORT_SIZE, QUAD_SIZE):
+                index, *rgb = reply[offset:offset + QUAD_SIZE]
+                if index != page * (REPORT_SIZE // QUAD_SIZE) + offset // QUAD_SIZE:
+                    raise DeviceError("Нарушен порядок страниц палитры KD98.")
+                colors[index] = tuple(rgb)
+        return colors
+    finally:
+        acknowledge(bus, FINISH, delay=.012)

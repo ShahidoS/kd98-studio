@@ -49,7 +49,7 @@ def parse_scene(raw):
         raise ValueError("В JSON должен быть объект сцены со списком layers.")
     version = raw.get("version", VERSION)
     if raw.get("format", FORMAT) != FORMAT or type(version) is not int or version not in (1, 2, VERSION):
-        raise ValueError("Формат JSON не поддерживается. Используй шаблон Akko Studio.")
+        raise ValueError("Формат JSON не поддерживается. Используй шаблон KD98 Studio.")
     duration = raw.get("duration", 4000)
     if type(duration) is not int or not 500 <= duration <= 60000:
         raise ValueError("duration должен быть целым числом от 500 до 60000 мс.")
@@ -172,7 +172,7 @@ def template():
              "color": "#00FFFF", "life": 950, "width": 1.1},
             {"kind": "bounce", "name": "Отскок от G", "trigger": "pick", "sources": [g],
              "color": "#FF00FF", "life": 1100, "width": 0.8},
-            {"kind": "side_scanner", "name": "Пример боковых сегментов", "scope":"sides",
+            {"kind": "contour_chase", "name": "Пример для цифрового блока", "scope":"custom", "targets":["numpad"],
              "palette":[{"pos":0,"color":"#FF00FF"},{"pos":.5,"color":"#00FFFF"},{"pos":1,"color":"#FFFFFF"}]},
             {"kind": "frames", "name": "Пример ключевых кадров", "on": False, "interpolation": "hold",
              "frames": [{"at": 0, "colors": {f: "#FF0000"}}, {"at": 500, "colors": {h: "#FFFF00"}}]},

@@ -16,7 +16,7 @@ temp=Path(scratch.name).resolve()
 studio=repository/"studio"
 sys.path.insert(0,str(studio))
 from catalog import CATALOG
-from edge import default_map, map_colors
+from geometry import NAMES
 from engine import Renderer, Strike
 from scene_format import export_pack, import_pack
 
@@ -43,16 +43,15 @@ assert [s["name"] for s in round_trip]==[s["name"] for s in scenes]
 first=Renderer(scenes[0])
 mask=Renderer(scenes[1])
 shader=Renderer(scenes[2])
-g=56
+g = NAMES["G"]
 def frame(renderer,position=250,strikes=()):
     return renderer.render(position,strikes,now=1.)
 def regions(f):
-    return {tuple(f[i:i+3]) for i in range(0,264,3)}
+    return {tuple(f[i:i+3]) for i in range(0, len(f), 3)}
 lit=frame(first,strikes=[Strike(g,.72)])
 assert {(255,0,255),(0,255,255),(255,255,255)} <= regions(lit)
-assert set(map_colors(default_map(),lit)[18:])=={0,255}
-assert not any(frame(mask)[:264])
-assert any(frame(mask,strikes=[Strike(g,.91)])[:264])
+assert not any(frame(mask))
+assert any(frame(mask,strikes=[Strike(g,.91)]))
 assert frame(shader,150)!=frame(shader,900)
 documented=re.findall(r"^\| `([a-z0-9_]+)` \|",text[text.index("## Каталог 100 типов слоёв"):],flags=re.M)
 documented=[kind for kind in documented if kind!="kind"]
@@ -75,5 +74,5 @@ except ValueError:
     pass
 else:
     raise AssertionError("An extra archive member was accepted")
-print("PASS: build script from document, three-scene import and export, exact reaction, hardware pairs, masks, formula, JavaScript and all 100 catalog entries.")
+print("PASS: build script from document, three-scene import and export, exact reaction, masks, formula, JavaScript and all 100 catalog entries.")
 scratch.cleanup()

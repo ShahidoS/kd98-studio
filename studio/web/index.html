@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Akko Studio</title>
+  <title>KD98 Studio</title>
   <link rel="icon" href="/logo.svg">
   <link rel="alternate icon" href="/akko-studio.ico">
   <link rel="stylesheet" href="/style.css">
@@ -12,8 +12,8 @@
 </head>
 <body>
   <header class="app-header">
-    <div class="brand"><img src="/logo.svg" width="32" height="32" alt=""><strong>Akko Studio</strong></div>
-    <div class="device-name"><span class="device-line"></span>5087S V2</div>
+    <div class="brand"><img src="/logo.svg" width="32" height="32" alt=""><strong>KD98 Studio</strong></div>
+    <div class="device-name"><span class="device-line"></span>Dark Project KD98</div>
     <div class="header-actions">
       <span id="save-state" role="status">Сохранено</span>
       <details class="menu" id="json-menu">
@@ -32,7 +32,6 @@
         <summary class="icon-button" data-icon="more" aria-label="Меню приложения"></summary>
         <div class="dropdown">
           <button data-pro="calibrate">Яркость и калибровка</button>
-          <button data-pro="edge-map">Карта боковых диодов</button>
           <button data-pro="rules">Автоматизация</button>
           <button data-pro="diagnostics">Диагностика и источники</button>
           <button data-action="tray" hidden>Свернуть в трей</button>
@@ -85,11 +84,10 @@
           <button id="sample-key" class="button action-muted" data-icon="zap">Проверить на G</button>
         </div>
         <div class="stage" id="stage">
-          <div id="keyboard" class="keyboard" aria-label="Раскладка Akko 5087S V2"></div>
+          <div id="keyboard" class="keyboard" aria-label="Раскладка Dark Project KD98"></div>
         </div>
         <div class="preview-foot">
           <span id="keyboard-hint">Нажми клавишу для проверки отклика</span>
-          <small class="side-note" id="edge-note" title="Настройки соответствия позиций доступны в карте боковых диодов.">Боковины · предпросмотр</small>
           <button id="finish-edit" class="button small" hidden>Готово</button>
         </div>
       </section>
@@ -133,7 +131,6 @@
   <input type="file" id="scene-file" accept=".json,application/json" hidden>
   <input type="file" id="pack-file" accept=".zip,.rgbpack,application/zip" hidden>
   <input type="file" id="media-file" accept="image/gif,image/webp,video/mp4,image/png" hidden>
-  <input type="file" id="edge-map-file" accept=".json,application/json" hidden>
   <dialog id="pro-dialog"><div id="pro-dialog-body"></div><div class="dialog-actions"><button class="button" data-pro="dialog-close">Закрыть</button></div></dialog>
   <canvas id="preset-preview" width="227" height="95" hidden aria-hidden="true"></canvas>
   <div id="notice" role="status" class="notice" hidden></div>

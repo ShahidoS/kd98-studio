@@ -177,7 +177,7 @@ def defaults():
         ]},
         {"id":"polar-radar","name":"Полярный радар","duration":5100,"tags":["Неон","Игры"],"layers":[
             layer("radar","radar","Сканирующий луч",scope="keys",color="#00FF00",color2="#00FFFF"),
-            layer("edge-hud","side_scanner","Сканеры по бокам",color="#00FF00",color2="#00FFFF",width=.8),
+            layer("edge-hud","contour_chase","Сканер контура",color="#00FF00",color2="#00FFFF",width=.8),
             layer("arc","reactive_sonar","Двойной импульс",color="#FFFFFF",speed=1.5),
         ]},
         {"id":"plasma-window","name":"Окно плазмы","duration":4700,"tags":["Неон","Реактивные"],"layers":[
@@ -197,7 +197,7 @@ def defaults():
         {"id":"bass-spectrum","name":"Бас и спектр","duration":4800,"tags":["Аудио","Неон"],"layers":[
             layer("analyzer","audio_spectrum","Анализатор",scope="keys",palette=[
                 {"pos":0,"color":"#FF0000"},{"pos":.33,"color":"#FFFF00"},{"pos":.66,"color":"#00FF00"},{"pos":1,"color":"#00FFFF"}]),
-            layer("stereo","audio_vu_stereo","Стерео по бокам",color="#00FF00",color2="#FF0000"),
+            layer("stereo","audio_pulse","Уровень сигнала",scope="edge",color="#00FF00",color2="#FF0000"),
             layer("audio-pulse","audio_ripple","Басовая рябь",scope="keys",color="#FF00FF",color2="#0000FF"),
         ]},
     )]

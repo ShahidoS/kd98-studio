@@ -1,10 +1,10 @@
-"""Keyboard geometry and the verified hardware map of the side strips."""
+"""Keyboard geometry and the KD98 light-index map."""
 
 import json
 import math
 from pathlib import Path
 
-from frames import FRAME_SIZE, ROWS
+from frames import FRAME_SIZE, QUAD_SIZE, RGB_MAX_INDEX, ROWS
 
 
 ROOT = Path(__file__).resolve().parent
@@ -29,17 +29,23 @@ DISTANCE = tuple(tuple(math.dist(a,b) for b in POSITIONS) for a in POSITIONS)
 NEIGHBORS = tuple(tuple(sorted(range(len(LIGHTS)), key=lambda j: DISTANCE[i][j])[:10]) for i in range(len(LIGHTS)))
 ZONES = {zone: tuple(index for index, light in enumerate(LIGHTS) if light["zone"] == zone)
          for zone in ("keys", "side_left", "side_right")}
-KEY_BY_LABEL = {k["label"]: i for i,k in enumerate(KEYS) if k["label"] != "Shift"}
-NAMES = {**KEY_BY_LABEL, **{light["id"]: i+len(KEYS) for i,light in enumerate(SIDES)}}
-NAMES.update({"LCtrl": ROW_KEYS[5][0], "LShift": ROW_KEYS[4][0], "LAlt": ROW_KEYS[5][2], "LWin": ROW_KEYS[5][1],
-              "RCtrl": ROW_KEYS[5][7], "RShift": ROW_KEYS[4][-2], "RAlt": ROW_KEYS[5][4], "Fn": ROW_KEYS[5][6],
-              "Left":KEY_BY_LABEL["←"],"Right":KEY_BY_LABEL["→"],"Up":KEY_BY_LABEL["↑"],"Down":KEY_BY_LABEL["↓"]})
+NAMES = {key["code"]: key["index"] for key in KEYS}
+# Main-row digits and punctuation take priority over the same labels on the keypad.
+for key in sorted(KEYS, key=lambda key: key["code"].startswith("Numpad")):
+    NAMES.setdefault(key["label"], key["index"])
+for alias, code in {"LCtrl":"ControlLeft", "LShift":"ShiftLeft", "LAlt":"AltLeft", "LWin":"MetaLeft",
+                    "RCtrl":"ControlRight", "RShift":"ShiftRight", "RAlt":"AltRight",
+                    "Left":"ArrowLeft", "Right":"ArrowRight", "Up":"ArrowUp", "Down":"ArrowDown",
+                    "BackSpace":"Backspace", "CapsLock":"CapsLock"}.items():
+    NAMES[alias] = NAMES[code]
 SCOPES = {
     "all": tuple(range(len(LIGHTS))), "keys": ZONES["keys"], "edge": PERIMETER, "side_left": ZONES["side_left"],
     "side_right": ZONES["side_right"], "sides": ZONES["side_left"] + ZONES["side_right"],
 }
 SMART = {name: tuple(values) for name,values in DEVICE_LAYOUT["smart_groups"].items()}
-OFFSETS = tuple(key["hw_index"]*3 for key in KEYS)
+LIGHT_INDICES = bytes(key["hw_index"] for key in KEYS)
+if len(set(LIGHT_INDICES)) != len(KEYS) or not all(0 < index <= RGB_MAX_INDEX for index in LIGHT_INDICES):
+    raise ValueError("Карта KD98 содержит повторяющиеся или недопустимые адреса подсветки.")
 
 
 def select(values, keys_only=False):
@@ -57,6 +63,8 @@ def device_frame(colors):
     if len(colors) < len(KEYS)*3:
         raise ValueError("Неполный кадр клавиш.")
     output = bytearray(FRAME_SIZE)
-    for index, offset in enumerate(OFFSETS):
-        output[offset:offset+3] = colors[3*index:3*index+3]
+    for index, light_index in enumerate(LIGHT_INDICES):
+        offset = index * QUAD_SIZE
+        output[offset] = light_index
+        output[offset+1:offset+QUAD_SIZE] = colors[3*index:3*index+3]
     return bytes(output)

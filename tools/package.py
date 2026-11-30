@@ -9,26 +9,22 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 STUDIO = (
-    "README.md", "Правила эффектов.md", "Start Akko Studio.cmd",
+    "README.md", "Правила эффектов.md", "Start KD98 Studio.cmd",
     "audio.py", "catalog.py", "compositor.py", "desktop.py", "device.py", "device_layout.json",
-    "edge.py", "effect_schema.py", "effects.py", "engine.py", "frames.py", "geometry.py",
+    "effect_schema.py", "effects.py", "engine.py", "frames.py", "geometry.py",
     "inputs.py", "keys.py", "output.py", "rawinput.py", "scene_format.py", "studio.py", "tray.py",
     "web/akko-studio.ico", "web/editor.js", "web/index.html", "web/logo.svg",
     "web/pro.js", "web/shader-worker.js", "web/style.css",
 )
-FIRMWARE = (
-    "README.md", "build_patch.py", "flash.py", "frames.py", "requirements.txt",
-    "test_edge.py", "test_emulator.py", "thumb.s", "transfer.py",
-)
-DOCS = ("edge-map.json", "publish.md", "release-v0.1.1.md", "rgbpack-sdk.md", "studio-preview.png", "usb-protocol.md")
-TESTS = ("browser.cjs", "effects_smoke.py", "rgbpack_sdk.py", "timing.py")
+DOCS = ("kd98-usb.md", "rgbpack-sdk.md")
+TESTS = ("browser.cjs", "effects_smoke.py", "kd98_protocol.py", "rgbpack_sdk.py", "timing.py")
 BINARY = {".ico", ".png"}
 
 
 def source_entries():
     files = ["README.md", "README.en.md", "LICENSE", "VERSION", ".gitignore", ".gitattributes",
              ".github/workflows/ci.yml", "tools/package.py"]
-    for directory, names in (("studio", STUDIO), ("firmware", FIRMWARE), ("docs", DOCS), ("tests", TESTS)):
+    for directory, names in (("studio", STUDIO), ("docs", DOCS), ("tests", TESTS)):
         files.extend(f"{directory}/{name}" for name in names)
     return files
 
@@ -60,13 +56,11 @@ def main():
         parser.error("VERSION must be numeric major.minor.patch")
     args.out.mkdir(parents=True, exist_ok=True)
     win = {name: f"studio/{name}" for name in STUDIO}
-    win.update({"LICENSE": "LICENSE", "VERSION": "VERSION", "RGBPack-SDK.md": "docs/rgbpack-sdk.md"})
-    edge = {name: f"firmware/{name}" for name in FIRMWARE}
-    edge.update({"LICENSE": "LICENSE", "VERSION": "VERSION", "usb-protocol.md": "docs/usb-protocol.md"})
+    win.update({"LICENSE": "LICENSE", "VERSION": "VERSION", "RGBPack-SDK.md": "docs/rgbpack-sdk.md",
+                "KD98-USB.md": "docs/kd98-usb.md"})
     files = [
-        (f"Akko-Studio-{version}-Windows.zip", "Akko Studio", win),
-        (f"Akko-5087S-V2-EDG1-{version}.zip", "Akko EDG1", edge),
-        (f"Akko-Studio-{version}-GitHub-source.zip", f"akko-studio-{version}",
+        (f"KD98-Studio-{version}-Windows.zip", "KD98 Studio", win),
+        (f"KD98-Studio-{version}-source.zip", f"kd98-studio-{version}",
          {name: name for name in source_entries()}),
     ]
     hashes = []

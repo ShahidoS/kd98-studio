@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Akko Studio editor and its Windows HID service."""
+"""Run the KD98 Studio editor and its Windows HID service."""
 
 import argparse
 from base64 import b64decode, b64encode
@@ -22,15 +22,12 @@ from audio import Loopback
 from catalog import CATALOG
 from compositor import active_condition, clamp, linear, srgb
 from desktop import DesktopCapture
-from device import RecoveryError
-from edge import EdgeProbe, default_map, map_colors, map_ready, normalize_map
 from effect_schema import BINDINGS, CONDITIONS, LIMITS
-from geometry import LIGHTS, POSITIONS, SMART
-from frames import EDGE_COLUMNS
+from geometry import DEVICE_LAYOUT, LIGHTS, POSITIONS, SMART
 from inputs import WindowsState, game_signal
-from keys import CODE_TO_KEY, KEY_TO_CODE
+from keys import CODE_TO_KEY
 from output import UsbOutput
-from rawinput import AkkoInput
+from rawinput import KeyboardInput
 from scene_format import VERSION, export_pack, import_pack, library_from_profile, parse_scene, template
 from tray import Tray
 
@@ -42,8 +39,6 @@ class Studio:
         self.token = secrets.token_urlsafe(32)
         self.closed = False
         self.rules = []
-        self.edge_map = default_map()
-        self.edge_enabled = False
         self.game_token = secrets.token_urlsafe(24)
         self.projects, self.active = self.read_profile()
         self.manual_active = self.active
@@ -72,17 +67,16 @@ class Studio:
         self.transient = False
         self.rgb = None
         self.dim = False
-        self.zone_level = {"keys":1.,"side_left":1.,"side_right":1.}
+        self.zone_level = {"keys": 1.}
         self.revision = 0
         self.colors = None
         self.output_state = "idle"
         self.output_detail = ""
-        self.raw = AkkoInput(lambda key: self.press(key, True),self.release)
+        self.raw = KeyboardInput(lambda key: self.press(key, True),self.release)
         self.raw_on = False
         self.output_guard = threading.Lock()
-        self.edge_probe = EdgeProbe()
-        self.output = UsbOutput(self.frame, self.set_status,edge_frame=self.edge_frame)
-        self.worker = threading.Thread(target=self.animate, name="Akko compositor", daemon=True)
+        self.output = UsbOutput(self.frame, self.set_status)
+        self.worker = threading.Thread(target=self.animate, name="KD98 compositor", daemon=True)
         self.worker.start()
 
     def read_profile(self):
@@ -92,8 +86,6 @@ class Studio:
         try:
             data = json.loads(self.profile.read_text(encoding="utf-8"))
             self.rules = data.get("rules",[]) if isinstance(data.get("rules"), list) else []
-            self.edge_map = normalize_map(data.get("edgeMap",self.edge_map))
-            self.edge_enabled = data.get("edgeEnabled") is True and map_ready(self.edge_map)
             if isinstance(data.get("gameToken"),str):
                 self.game_token = data["gameToken"]
             scenes = library_from_profile(data)
@@ -108,8 +100,7 @@ class Studio:
         temporary = self.profile.with_suffix(".tmp")
         with temporary.open("w", encoding="utf-8") as destination:
             json.dump({"presetVersion": VERSION, "active": self.manual_active, "scenes": list(self.projects.values()),
-                       "rules":self.rules,"gameToken":self.game_token,
-                       "edgeMap":self.edge_map,"edgeEnabled":self.edge_enabled},
+                       "rules":self.rules,"gameToken":self.game_token},
                       destination, ensure_ascii=False)
         os.replace(temporary, self.profile)
 
@@ -180,11 +171,9 @@ class Studio:
                 options=list(self.projects)
                 index=options.index(self.manual_active)
                 self.select(options[(index+(1 if command=="next" else -1))%len(options)])
-            else:
-                zones=("side_left","side_right") if command.startswith("sides") else ("keys",)
-                step=.1 if command in ("brighter","sides_up") else -.1
-                for zone in zones:
-                    self.zone_level[zone]=clamp(self.zone_level[zone]+step)
+            elif command in ("brighter", "dimmer"):
+                step = .1 if command == "brighter" else -.1
+                self.zone_level["keys"] = clamp(self.zone_level["keys"] + step)
 
     def set_rules(self,rules):
         if not isinstance(rules,list) or len(rules)>30 or any(
@@ -290,20 +279,25 @@ class Studio:
 
     def usb(self, enabled):
         with self.output_guard:
-            if enabled:
-                self.edge_probe.stop()
             if enabled and not self.raw_on:
                 self.raw.start()
                 self.raw_on = True
-            self.set_status("connecting" if enabled else "restoring", "")
             self.output.enable(enabled)
-            if not enabled and self.raw_on:
-                self.raw.stop()
-                self.raw_on = False
-                with self.condition:
-                    self.held.clear()
+            if not enabled:
+                self.stop_raw()
+
+    def stop_raw(self):
+        if self.raw_on:
+            self.raw.stop()
+            self.raw_on = False
+            with self.condition:
+                self.held.clear()
 
     def set_status(self, state, detail):
+        if state == "error":
+            with self.output_guard:
+                if not self.output.requested:
+                    self.stop_raw()
         with self.condition:
             self.output_state = state
             self.output_detail = detail
@@ -312,48 +306,6 @@ class Studio:
         with self.condition:
             return self.colors
 
-    def edge_frame(self, colors):
-        with self.condition:
-            mapping = self.edge_map if self.edge_enabled else None
-        return map_colors(mapping,colors) if mapping else None
-
-    def edge_info(self):
-        return {"columns":EDGE_COLUMNS,"map":self.edge_map,"enabled":self.edge_enabled,"ready":map_ready(self.edge_map),
-                "supported":self.output.edge_capable,"probe":self.edge_probe.snapshot()}
-
-    def configure_edge(self, command):
-        action = command.get("action")
-        if action in ("probe","stop"):
-            with self.output_guard:
-                if action=="probe":
-                    if self.output.requested or self.output_state != "idle":
-                        raise ValueError("Останови вывод сцены перед тестом отдельной позиции.")
-                    self.edge_probe.start(command.get("column"))
-                else:
-                    self.edge_probe.stop()
-            return
-        with self.condition:
-            before = self.edge_map,self.edge_enabled
-            try:
-                if action=="record":
-                    column = command.get("column")
-                    if type(column) is not int or column not in EDGE_COLUMNS:
-                        raise ValueError("Неизвестная PWM-позиция.")
-                    self.edge_map = normalize_map({**self.edge_map,str(column):command.get("pixels")})
-                elif action=="import":
-                    self.edge_map = normalize_map(command.get("map"))
-                    self.edge_enabled = self.edge_enabled and map_ready(self.edge_map)
-                elif action=="enable":
-                    if command.get("on") is True and not map_ready(self.edge_map):
-                        raise ValueError("Сначала пройди все 12 PWM-позиций.")
-                    self.edge_enabled = command.get("on") is True
-                else:
-                    raise ValueError("Неизвестная операция боковин.")
-                self.save()
-            except (ValueError,OSError):
-                self.edge_map,self.edge_enabled=before
-                raise
-
     def metadata(self):
         with self.condition:
             return {"token": self.token, "scene": self.scene, "active": self.active,
@@ -361,10 +313,10 @@ class Studio:
                                  "tags":scene["tags"],"favorite":scene["favorite"],
                                  "palette":list(dict.fromkeys(l["color"] for l in scene["layers"]))[:5]}
                                 for scene in self.projects.values()],
-                    "keys": [dict(key, code=KEY_TO_CODE[index]) for index, key in enumerate(KEYS)],
+                    "keys": KEYS,
                     "lights":LIGHTS,"positions":POSITIONS,"groups":SMART,"catalog":CATALOG,
                     "bindings":BINDINGS,"limits":LIMITS,"conditions":CONDITIONS,"rules":self.rules,
-                    "edge":self.edge_info(),
+                    "device":DEVICE_LAYOUT["device"],
                     "tray":bool(self.tray and self.tray.available),
                     "gameToken":self.game_token,"playing": self.playing, "loop": self.loop}
 
@@ -444,7 +396,6 @@ class Studio:
                     self.snapshot = {"scene": scene_id, "at": round(position), "play": self.playing,
                                      "usb": self.output_state, "detail": self.output_detail, "raw": self.raw_on,
                                      "output": self.output.requested,
-                                     "edge":self.edge_info(),
                                      "tray":bool(self.tray and self.tray.available),
                                      "rgb": b64encode(colors).decode("ascii"),"audio":state.get("audio.bands",[]),
                                      "sourceTimes":renderer.source_times,
@@ -457,13 +408,8 @@ class Studio:
             time.sleep(max(0, 1 / 60 - (time.monotonic() - now)))
 
     def close(self):
-        try:
-            self.edge_probe.stop()
-        except RecoveryError:
-            pass
         self.output.close()
-        if self.raw_on:
-            self.raw.stop()
+        self.stop_raw()
         self.closed = True
         with self.condition:
             self.condition.notify_all()
@@ -655,9 +601,6 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/usb":
                 app.usb(data.get("on") is True)
                 return self.respond(200, {"ok": True})
-            elif path == "/api/edge":
-                app.configure_edge(data)
-                return self.respond(200,app.edge_info())
             elif path == "/api/tray":
                 if not app.tray:
                     raise ValueError("Трей запущен только в режиме приложения.")
@@ -690,9 +633,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--tray", action="store_true",help="Start with only the notification icon")
-    parser.add_argument("--edge-map", action="store_true")
-    parser.add_argument("--port", type=int, default=29315)
-    parser.add_argument("--profile", type=Path, default=ROOT / "profile.json")
+    parser.add_argument("--port", type=int, default=29398)
+    parser.add_argument("--profile", type=Path, default=ROOT / "profile-kd98.json")
     args = parser.parse_args()
     if args.tray and args.no_browser:
         parser.error("--tray and --no-browser are mutually exclusive")
@@ -702,8 +644,8 @@ def main():
             if not args.profile.exists():
                 app.save()
             server.studio = app
-            url = f"http://127.0.0.1:{server.server_port}/" + ("?edge=map" if args.edge_map else "")
-            print(f"Akko Studio — {url}", flush=True)
+            url = f"http://127.0.0.1:{server.server_port}/"
+            print(f"KD98 Studio — {url}", flush=True)
             def dispatch(command):
                 if command=="open":
                     if not tray.restore_editor():

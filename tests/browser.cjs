@@ -78,14 +78,14 @@ async function test() {
   await until(async () => (await fetch(base+"/api/state")).ok);
   await cdp("Page.navigate",{url:base + "/"});
   try {
-    await until(() => evaluate("document.querySelectorAll('.key').length === 88 && !!document.querySelector('.key').style.getPropertyValue('--cap')"));
+    await until(() => evaluate("document.querySelectorAll('.key').length === 98 && !!document.querySelector('.key').style.getPropertyValue('--cap')"));
   } catch (error) {
     console.error(await evaluate("location.href+' '+document.querySelector('#notice')?.textContent"),
       exceptions.map(detail=> detail.exception?.description));
     throw error;
   }
-  assert.equal(await evaluate("document.querySelectorAll('.side-key').length"),24);
-  assert.equal(await evaluate("document.querySelectorAll('.effect-menu-button').length"),100);
+  assert.equal(await evaluate("document.querySelectorAll('.side-key').length"),0);
+  assert.equal(await evaluate("document.querySelectorAll('.effect-menu-button').length"),93);
   assert.equal(await evaluate("document.querySelectorAll('.layer-row').length"),4);
   assert.equal(await evaluate("document.querySelectorAll('.track-row').length"),4);
   assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),16);
@@ -110,8 +110,9 @@ async function test() {
   await click('[data-action="template"]');
   const template = await until(() => JSON.parse(fs.readFileSync(path.join(profile,"Akko-Studio-effect-template.json"),"utf8")));
   assert.equal(template.colorMode,"exact");
-  assert.equal(template._guide.keyIndices.KeyG,56);
-  assert.equal(Object.keys(template._guide.keyIndices).length,88);
+  assert.equal(template._guide.keyIndices.KeyG,original.keys.findIndex(key => key.code === "KeyG"));
+  assert.ok(Number.isInteger(template._guide.keyIndices.NumpadEnter));
+  assert.equal(Object.keys(template._guide.keyIndices).length,98);
   await evaluate(`(() => {
     const transfer = new DataTransfer();
     transfer.items.add(new File([${JSON.stringify(JSON.stringify(template))}],"template.json",{type:"application/json"}));
@@ -155,9 +156,9 @@ async function test() {
   await until(() => evaluate("parseFloat(document.querySelector('#timecode').textContent.replace(',','.')) > .12"));
   await evaluate("document.querySelector('#effect-filter').value='group';document.querySelector('#effect-filter').dispatchEvent(new Event('input'));true");
   await click('.effect-menu-button[data-add="group"]');
-  await evaluate("document.querySelector('#effect-filter').value='side_scanner';document.querySelector('#effect-filter').dispatchEvent(new Event('input'));true");
-  await click('.effect-menu-button[data-add="side_scanner"]');
-  await until(async () => (await state()).scene.layers.at(-1)?.children?.[0]?.kind==="side_scanner");
+  await evaluate("document.querySelector('#effect-filter').value='contour_chase';document.querySelector('#effect-filter').dispatchEvent(new Event('input'));true");
+  await click('.effect-menu-button[data-add="contour_chase"]');
+  await until(async () => (await state()).scene.layers.at(-1)?.children?.[0]?.kind==="contour_chase");
   assert.equal(await evaluate("document.querySelectorAll('.layer-row[style*=\"--indent:1\"]').length"),1);
   await click('[data-pro="stop-add"]');
   await until(async () => (await state()).scene.layers.at(-1).children[0].palette.length===2);

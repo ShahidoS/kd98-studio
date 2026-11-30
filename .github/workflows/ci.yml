@@ -20,9 +20,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: python -m compileall -q studio firmware tests tools
+      - run: python -m compileall -q studio tests tools
       - run: python tests/effects_smoke.py
       - run: python tests/timing.py
       - run: python tests/rgbpack_sdk.py
-      - run: python firmware/flash.py --help
+      - run: python tests/kd98_protocol.py
       - run: python tools/package.py

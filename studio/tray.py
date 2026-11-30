@@ -12,7 +12,7 @@ import uuid
 
 TRAY_MESSAGE = 0x8001
 BINDINGS = {12: (0x27,"next"), 13:(0x25,"previous"), 14:(0x26,"brighter"), 15:(0x28,"dimmer"),
-            16:(0x20,"cinema"), 17:(0x21,"sides_up"), 18:(0x22,"sides_down")}
+            16:(0x20,"cinema")}
 
 
 class Tray:
@@ -28,7 +28,7 @@ class Tray:
     def hide_editor(self, marker):
         if not self.available:
             raise ValueError("Значок Windows недоступен.")
-        if not isinstance(marker,str) or not re.fullmatch(r"Akko Studio [0-9a-f]{32}",marker):
+        if not isinstance(marker,str) or not re.fullmatch(r"KD98 Studio [0-9a-f]{32}",marker):
             raise ValueError("Окно Studio не опознано.")
         with self.editor_lock:
             for _ in range(20):
@@ -46,7 +46,7 @@ class Tray:
         with self.editor_lock:
             window = self.editor_handle()
             if not window:
-                window = self.find_editor("Chrome_WidgetWin_1","Akko Studio") if self.available else None
+                window = self.find_editor("Chrome_WidgetWin_1","KD98 Studio") if self.available else None
             if window and self.show_editor(window,9):
                 self.foreground(window)
                 return True
@@ -63,7 +63,7 @@ class Tray:
 
     def start(self):
         if sys.platform == "win32" and self.thread is None:
-            self.thread = threading.Thread(target=self.run,daemon=True,name="Akko tray")
+            self.thread = threading.Thread(target=self.run,daemon=True,name="KD98 tray")
             self.thread.start()
 
     def close(self):
@@ -122,14 +122,14 @@ class Tray:
         self.foreground=foreground
         show=bind(user,"TrackPopupMenu",w.BOOL,w.HMENU,w.UINT,c.c_int,c.c_int,c.c_int,w.HWND,w.LPVOID)
         taskbar=bind(user,"RegisterWindowMessageW",w.UINT,w.LPCWSTR)("TaskbarCreated")
-        controls = {1:("Открыть Akko Studio","open"),2:("Следующая сцена","next"),3:("Предыдущая сцена","previous"),
+        controls = {1:("Открыть KD98 Studio","open"),2:("Следующая сцена","next"),3:("Предыдущая сцена","previous"),
                     4:("Ярче","brighter"),5:("Темнее","dimmer"),6:("Пауза анимации","pause"),
                     7:("Режим кино","cinema"),8:("Выйти","quit")}
         metric=bind(user,"GetSystemMetrics",c.c_int,c.c_int)
         icon_path=Path(__file__).resolve().parent/"web"/"akko-studio.ico"
         custom_icon=load_image(None,str(icon_path),1,metric(49),metric(50),0x10)
         icon_data = IconData(size=c.sizeof(IconData),id=1,flags=7,callback=TRAY_MESSAGE,icon=custom_icon or load_icon(None,32512),
-                             tip="Akko Studio")
+                             tip="KD98 Studio")
 
         @procedure
         def process(window,message,parameter,payload):
@@ -169,14 +169,14 @@ class Tray:
                 return 0
             return default(window,message,parameter,payload)
 
-        name="AkkoTray_"+uuid.uuid4().hex
+        name="KD98Tray_"+uuid.uuid4().hex
         if not register(c.byref(WindowClass(proc=process,instance=instance,name=name))):
             self.error = "Windows не зарегистрировала окно трея."
             if custom_icon:
                 destroy_icon(custom_icon)
             return
         try:
-            self.window=create(0,name,"Akko Studio",0,0,0,0,0,None,None,instance,None)
+            self.window=create(0,name,"KD98 Studio",0,0,0,0,0,None,None,instance,None)
             if not self.window:
                 self.error = "Windows не создала окно трея."
                 return

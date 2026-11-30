@@ -51,7 +51,7 @@ const layerCount = value => {
 
 let token, scene, library = [], layout = [], keys = [], codeIndex = {};
 let activeLayer = null, activeFrame = null, editMode = "", brush = "#00FFFF";
-let position = 0, playing = true, loop = true, output = false, raw = false, status = "";
+let position = 0, playing = true, loop = true, output = false, raw = false, status = "", usbDetail = "";
 let previewColors = new Uint8Array(), dragLayer, paintedKey;
 let saveTimer, noticeTimer, dirty = false, requests = Promise.resolve(), dragSeek = false, seekTimer;
 
@@ -154,7 +154,8 @@ function renderLibrary() {
 
 function buildEffectMenu() {
   const search = $("effect-filter").value.trim().toLocaleLowerCase();
-  const entries = Object.entries(TYPES).filter(([kind,type]) => (kind+" "+type.name+" "+type.group).toLocaleLowerCase().includes(search));
+  const entries = Object.entries(TYPES).filter(([kind,type]) => type.group !== "Боковины" &&
+    (kind+" "+type.name+" "+type.group).toLocaleLowerCase().includes(search));
   const groups = [...new Set(entries.map(([,type]) => type.group))];
   $("effects").innerHTML = groups.map(group => `<section class="effect-group"><h3>${group}</h3>${entries
     .filter(([,type]) => type.group === group)
@@ -337,22 +338,25 @@ function setPosition(value) {
 
 function buildKeyboard() {
   $("keyboard").replaceChildren();
+  const width = Math.max(...layout.map(key => key.x + key.w)) + 24;
+  const height = Math.max(...layout.map(key => key.y + key.h)) + 24;
+  $("keyboard").style.aspectRatio = width + " / " + height;
   keys = layout.map((item,index) => {
     const key = document.createElement("button");
     key.type = "button";
     key.className = "key";
     key.dataset.key = index;
     key.textContent = labels[item.label] ?? item.label;
-    key.setAttribute("aria-label", item.label === "(space)" ? "Пробел" : item.label.replaceAll("\n"," "));
-    key.style.left = ((20 + item.x) / 7) + "%";
-    key.style.top = ((19 + item.y) / 2.64) + "%";
-    key.style.width = ((item.w + 5) / 7) + "%";
-    key.style.height = ((item.h + 3) / 2.64) + "%";
+    if (item.w <= 30 && key.textContent.length >= 4) key.classList.add("compact-label");
+    key.setAttribute("aria-label", item.label === "(space)" ? "Пробел" : (item.code.startsWith("Numpad") ? "Цифровой блок " : "") + item.label.replaceAll("\n"," "));
+    key.style.left = ((12 + item.x) * 100 / width) + "%";
+    key.style.top = ((12 + item.y) * 100 / height) + "%";
+    key.style.width = (item.w * 100 / width) + "%";
+    key.style.height = (item.h * 100 / height) + "%";
     $("keyboard").append(key);
     codeIndex[item.code] = index;
     return key;
   });
-  appendSides();
 }
 
 function paintKeyboard(data) {
@@ -476,17 +480,17 @@ function layerAction(action) {
 function updateUSB(frame) {
   output = frame.output;
   raw = frame.raw;
-  if (status === frame.usb && $("usb-button").dataset.output === String(output)) return;
+  if (status === frame.usb && usbDetail === frame.detail && $("usb-button").dataset.output === String(output)) return;
   status = frame.usb;
-  const stateLabels = {idle:"Предпросмотр", connecting:"Подключение…", live:"USB активен", restoring:"Возвращаю режим…",
-    retry:"Ожидаю Akko", error:"Сбой USB"};
+  usbDetail = frame.detail;
+  const stateLabels = {idle:"Предпросмотр", connecting:"Подключение…", live:"RGB на KD98", error:"Сбой USB"};
   $("usb-state").className = "usb-state " + status;
   $("usb-state").lastElementChild.textContent = stateLabels[status];
   $("usb-state").title = frame.detail || stateLabels[status];
   $("usb-button").innerHTML = icon(output ? "stop" : "usb") + (output ? "Остановить USB" : "На клавиатуру");
   $("usb-button").classList.toggle("streaming",output);
   $("usb-button").dataset.output = String(output);
-  if (frame.detail && ["error","retry"].includes(status)) alertText(frame.detail, true);
+  if (frame.detail) alertText(frame.detail, status === "error");
 }
 
 function startPreview() {
@@ -550,10 +554,10 @@ async function action(name) {
   } else if (name === "quit") {
     await post("quit",{});
     window.close();
-    document.querySelector("main").textContent = "Akko Studio завершён. Окно можно закрыть.";
+    document.querySelector("main").textContent = "KD98 Studio завершён. Окно можно закрыть.";
   } else if (name === "tray") {
     const title = document.title;
-    const marker = "Akko Studio " + id();
+    const marker = "KD98 Studio " + id();
     document.title = marker;
     try { await post("tray",{marker}); }
     finally { document.title = title; }

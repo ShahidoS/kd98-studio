@@ -1,7 +1,8 @@
 {
   "device": {
     "name": "Dark Project KD98",
-    "usb_fps": 15,
+    "usb_fps": 90,
+    "usb_min_fps": 15,
     "verified_keys": 98,
     "canvas": {
       "width": 19,
@@ -123,7 +124,6 @@
     {"label": "0", "code": "Numpad0", "scan": 82, "row": 5, "col": 15, "x": 633, "y": 199, "w": 30, "h": 27, "index": 96, "zone": "keys", "hw_channel": "main", "hw_index": 104, "canvas_x": 16.615385, "canvas_y": 5.592105},
     {"label": ".", "code": "NumpadDecimal", "scan": 83, "row": 5, "col": 17, "x": 672, "y": 199, "w": 30, "h": 27, "index": 97, "zone": "keys", "hw_channel": "main", "hw_index": 105, "canvas_x": 17.615385, "canvas_y": 5.592105}
   ],
-  "side_leds": [],
   "smart_groups": {
     "wasd": [37, 54, 55, 56],
     "arrows": [93, 94, 95, 81],

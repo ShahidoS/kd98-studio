@@ -3,18 +3,42 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"studio"))
 from engine import normalize,Renderer,Strike,defaults
-from geometry import KEYS,LIGHTS,device_frame,NAMES,ZONES
-from catalog import CATALOG, SIDE_EFFECTS, ADJUSTMENTS
-from scene_format import parse_scene,template,export_pack,import_pack
+from geometry import KEYS,LIGHTS,device_frame,NAMES
+from catalog import CATALOG, ADJUSTMENTS
+from scene_format import LEGACY_FORMAT,LEGACY_PRESET_IDS,PRESET_VERSION,parse_scene,template,export_pack,import_pack,library_from_profile
 from audio import spectrum,FFT_SIZE
 import math
 import time
 
 assert len(LIGHTS) == len(KEYS) == 98
 rgb_size = len(LIGHTS) * 3
-assert len(defaults())==16 and len(import_pack(export_pack(defaults())))==16
-assert len(CATALOG)==100
+presets = {scene["id"]: scene for scene in defaults()}
+assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 10 + [90] * 5
+assert [scene["usbFps"] for scene in import_pack(export_pack(presets.values()))] == [
+    scene["usbFps"] for scene in presets.values()
+]
+existing = normalize({"id": "personal", "name": "Личная сцена", "layers": [{"kind": "solid", "id": "light"}]})
+legacy = [{"id": key, "layers": []} for key in LEGACY_PRESET_IDS]
+migrated = library_from_profile({"presetVersion": PRESET_VERSION - 1, "scenes": [*legacy, existing]})
+assert set(migrated) == {*presets, "personal"}
+assert migrated["personal"] == existing
+assert library_from_profile({"presetVersion": PRESET_VERSION, "scenes": [existing]}) == {"personal": existing}
+for preset_id, scene in presets.items():
+    fps = scene["usbFps"]
+    renderer = Renderer(scene)
+    frames = [
+        device_frame(renderer.render(index * 1000 / fps, (), index / fps)) for index in range(fps)
+    ]
+    assert len(set(frames)) == fps, preset_id
+assert len(CATALOG)==93
 assert len(parse_scene(template())["layers"])==6
+old_scene = {"format": LEGACY_FORMAT, "version": 3, "layers": [
+    {"id": "mask", "kind": "side_scanner", "scope": "sides"},
+    {"kind": "solid", "scope": "side_left", "color": "#FFFFFF"},
+    {"kind": "solid", "color": "#FFFFFF", "mask": {"layer_id": "mask"}},
+]}
+assert not any(Renderer(parse_scene(old_scene)).render(0, (), 0.))
+assert not any(Renderer(normalize(old_scene)).render(0, (), 0.))
 try:
     parse_scene({"layers":[{"id":"a","kind":"solid","mask":{"layer_id":"b"}},{"id":"b","kind":"solid","mask":{"layer_id":"a"}}]})
     raise AssertionError("cycle accepted")
@@ -44,7 +68,7 @@ for kind in CATALOG:
     renderer=Renderer(normalize({"layers":layers,"duration":4000,"colorMode":"smooth"}))
     series=[renderer.render(position,events,now,state) for position in (0,275,750,1000,1800,2140,2600,3400,3990)]
     assert all(len(frame) == rgb_size for frame in series),kind
-    assert any(frame != black for frame in series) == (kind not in SIDE_EFFECTS), kind
+    assert any(frame != black for frame in series), kind
     tested.append(kind)
 assert device_frame(bytes([123]) * rgb_size + bytes(3)) == device_frame(bytes([123]) * rgb_size)
 wave=[math.sin(math.tau*94*i/48000)*.7 for i in range(FFT_SIZE)]

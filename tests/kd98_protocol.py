@@ -1,7 +1,10 @@
 """Check KD98 frame encoding, transfer order and keypad input without USB."""
 
+from contextlib import contextmanager
 from pathlib import Path
+from queue import Queue
 import sys
+from threading import Event
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studio"))
@@ -10,6 +13,7 @@ from device import DeviceError, KEYBOARD_INTERFACE, RGB_INTERFACE
 from frames import FINISH, FRAME_SIZE, PAGES, READ_LEDS, START, command, read_leds, write_frame
 from geometry import KEYS, LIGHT_INDICES, NAMES, device_frame
 from keys import CODE_TO_KEY, decode_scan
+from output import FPS, UsbOutput
 
 
 assert len(LIGHT_INDICES) == len(set(LIGHT_INDICES)) == 98
@@ -75,4 +79,39 @@ with patch("frames.time.sleep"):
         else:
             raise AssertionError("Sent data without the expected start acknowledgement.")
 
-print("PASS: KD98 layout, keypad input, frame bytes, acknowledgements and palette readback.")
+class TestTransport:
+    @contextmanager
+    def connect(self):
+        yield self
+
+
+assert FPS == 90
+states = Queue()
+refreshed = Event()
+attempts = []
+
+
+def write_with_transient_error(bus, payload, *, conservative):
+    attempts.append((payload, conservative))
+    if len(attempts) == 1:
+        raise DeviceError("simulated transfer failure")
+    if len(attempts) == 3:
+        refreshed.set()
+
+
+with patch("output.write_frame", write_with_transient_error), patch("output.RETRY_INTERVAL", .01):
+    # Simulate a temporary lack of new render results after the first successful frame.
+    output = UsbOutput(lambda: bytes(colors) if len(attempts) < 2 else None,
+                       lambda state, detail: states.put(state), TestTransport)
+    try:
+        output.enable(True)
+        assert [states.get(timeout=2) for _ in range(3)] == ["connecting", "retry", "live"]
+        assert output.requested
+        assert refreshed.wait(2)
+        assert attempts[:3] == [(frame, False), (frame, True), (frame, True)]
+        output.enable(False)
+        assert states.get(timeout=2) == "idle"
+    finally:
+        output.close()
+
+print("PASS: KD98 layout, USB protocol, static refresh and recovery after a transfer failure.")

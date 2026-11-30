@@ -10,14 +10,17 @@ QUAD_SIZE = 4
 FRAME_SIZE = REPORT_SIZE * PAGES
 RGB_MAX_INDEX = FRAME_SIZE // QUAD_SIZE - 1
 START, FINISH, READ_LEDS = 0x20, 0x02, 0xF5
-PAGE_INTERVAL = .002
+PAGE_INTERVAL = .00015
+ACK_INTERVAL = .0005
+RECOVERY_PAGE_INTERVAL = .002
+RECOVERY_ACK_INTERVAL = .005
 
 
 def command(opcode, pages=0):
     return bytes((4, opcode, 0, 0, 0, 0, 0, 0, pages)).ljust(REPORT_SIZE, b"\0")
 
 
-def acknowledge(bus, opcode, pages=0, delay=.005):
+def acknowledge(bus, opcode, pages=0, delay=ACK_INTERVAL):
     request = command(opcode, pages)
     bus.write(request)
     deadline = time.monotonic() + .08
@@ -30,14 +33,16 @@ def acknowledge(bus, opcode, pages=0, delay=.005):
             raise DeviceError(f"KD98 не подтвердила команду 04 {opcode:02X}.")
 
 
-def write_frame(bus, frame):
+def write_frame(bus, frame, *, conservative=False):
     if len(frame) != FRAME_SIZE:
         raise ValueError(f"KD98 ожидает кадр из {FRAME_SIZE} байт.")
-    acknowledge(bus, START, PAGES)
+    page_interval = RECOVERY_PAGE_INTERVAL if conservative else PAGE_INTERVAL
+    ack_interval = RECOVERY_ACK_INTERVAL if conservative else ACK_INTERVAL
+    acknowledge(bus, START, PAGES, delay=ack_interval)
     for offset in range(0, FRAME_SIZE, REPORT_SIZE):
         bus.write(frame[offset:offset + REPORT_SIZE])
-        time.sleep(PAGE_INTERVAL)
-    acknowledge(bus, FINISH)
+        time.sleep(page_interval)
+    acknowledge(bus, FINISH, delay=ack_interval)
 
 
 def read_leds(bus):

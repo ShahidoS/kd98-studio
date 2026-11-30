@@ -6,8 +6,8 @@ import colorsys
 from functools import lru_cache
 from math import atan2, cos, degrees, hypot, radians, sin, tau
 
-from catalog import ADJUSTMENTS, FREE_RUNNING, REACTIVE, SIDE_EFFECTS
-from effects import GridSimulation, background, clamp, noise, reactive, sidebar, triangle, wave
+from catalog import ADJUSTMENTS, FREE_RUNNING, REACTIVE
+from effects import GridSimulation, background, clamp, noise, reactive, triangle, wave
 from geometry import HEIGHT, KEYS, LIGHTS, NEIGHBORS, POSITIONS, RIGHT, LEFT, TOP, WIDTH, SCOPES, DISTANCE, SMART
 
 BLACK = (0.,0.,0.)
@@ -159,6 +159,7 @@ def source_value(source,state,phase,cyclic=True):
 
 FUNCTIONS = {"sin":sin, "cos":cos, "abs":abs, "min":min, "max":max, "clamp":clamp,
              "wave":wave, "triangle":triangle, "noise":noise, "hypot":hypot}
+# Saved expressions can still use strip_pos, which was always zero on KD98.
 SHADER_VARS = {"x", "y", "strip_pos", "t", "bass", "mid", "high", "volume", "wpm", "health", "tau"}
 
 
@@ -192,8 +193,6 @@ class Layer:
         self.simulation = GridSimulation(self.kind) if self.kind in ("game_of_life","snake_ai") else None
         self.clock_sample = None
         self.targets = SCOPES.get(data["scope"], data["targets"])
-        if self.kind in SIDE_EFFECTS:
-            self.targets = [i for i in self.targets if i >= len(KEYS)]
         self.sources = frozenset(data["sources"])
         rainbow = data["rainbow"] and not data.get("palette")
         default_stops = ([{"pos":i/len(SPECTRUM),"color":color} for i,color in enumerate(SPECTRUM)]
@@ -418,7 +417,6 @@ class Renderer:
             layer["_simulation"] = compiled.simulation
 
         active = [(event,(now-event.at)*1000/layer["life"]) for event in events[-32:]]
-        under_colors = [value[0] for value in under] if kind=="edge_mirror" else None
         if kind in REACTIVE and kind not in ("reactive_toggle","reactive_heatmap","reactive_hold_charge","reactive_wpm_meter") and not any(age<1 for _,age in active):
             return values
         for key in scope:
@@ -474,12 +472,6 @@ class Renderer:
                         color = tuple(1-ch for ch in under[key][0])
                     elif kind=="reactive_eraser":
                         color = BLACK
-            elif kind in SIDE_EFFECTS:
-                tint,strength = sidebar(kind,key,p,state,layer,under_colors,events,now)
-                if isinstance(tint,tuple):
-                    color=tint
-                else:
-                    t=tint
             elif kind.startswith("audio_"):
                 bass = state.get("audio.bass",0)
                 if kind=="audio_spectrum":
@@ -516,7 +508,7 @@ class Renderer:
                 if len(frame)==len(LIGHTS):
                     color,strength=frame[key]
             elif kind=="custom_shader" and compiled.shader:
-                inputs = {"x":x,"y":y,"strip_pos":LIGHTS[key].get("strip_pos",0),"t":p,"tau":tau,
+                inputs = {"x":x,"y":y,"strip_pos":0,"t":p,"tau":tau,
                           "bass":state.get("audio.bass",0),"mid":state.get("audio.mid",0),"high":state.get("audio.high",0),
                           "volume":state.get("audio.volume",0),"wpm":state.get("typing.wpm",0),"health":state.get("game.health",0)}
                 try:

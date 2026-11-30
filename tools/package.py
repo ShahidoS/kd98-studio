@@ -13,10 +13,10 @@ STUDIO = (
     "audio.py", "catalog.py", "compositor.py", "desktop.py", "device.py", "device_layout.json",
     "effect_schema.py", "effects.py", "engine.py", "frames.py", "geometry.py",
     "inputs.py", "keys.py", "output.py", "rawinput.py", "scene_format.py", "studio.py", "tray.py",
-    "web/akko-studio.ico", "web/editor.js", "web/index.html", "web/logo.svg",
+    "web/kd98-studio.ico", "web/editor.js", "web/index.html", "web/logo.svg",
     "web/pro.js", "web/shader-worker.js", "web/style.css",
 )
-DOCS = ("kd98-usb.md", "rgbpack-sdk.md")
+DOCS = ("kd98-usb.md", "rgbpack-sdk.md", "publish.md", "release-v0.1.0.md")
 TESTS = ("browser.cjs", "effects_smoke.py", "kd98_protocol.py", "rgbpack_sdk.py", "timing.py")
 BINARY = {".ico", ".png"}
 

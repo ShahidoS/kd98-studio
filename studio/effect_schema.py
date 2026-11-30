@@ -17,11 +17,27 @@ BINDINGS = ("audio.bass", "audio.mid", "audio.high", "audio.volume", "audio.left
 CONDITIONS = ("caps_lock", "num_lock", "mic_muted", "layout_ru", "layout_en", "time_range",
               "idle_sec", "process", "locked")
 
+RETIRED_KINDS = {"audio_vu_stereo", "edge_mirror", "edge_impact", "side_gauge",
+                 "side_scanner", "side_hud_status", "side_waterfall"}
+RETIRED_SCOPES = {"sides", "side_left", "side_right"}
+
+
+def compatible_layer(layer):
+    # Keep old non-rendering layers inert, including when another layer uses them as a mask.
+    if not isinstance(layer, dict):
+        return layer
+    if isinstance(kind := layer.get("kind"), str) and kind in RETIRED_KINDS:
+        return {"id": layer.get("id"), "kind": "solid", "name": "Отключённый слой",
+                "on": False, "scope": "pick", "targets": []}
+    if isinstance(scope := layer.get("scope"), str) and scope in RETIRED_SCOPES:
+        return {**layer, "scope": "pick", "targets": []}
+    return layer
+
 
 def normalized_extras(raw, number, color, one_of, text):
     extras = {field: number(raw[field], low, low, high) for field, (low, high) in LIMITS.items()
               if field in raw and field not in ("opacity", "speed", "width", "life")}
-    for field in ("reverse", "include_sides", "mask_only", "locked", "solo", "loop"):
+    for field in ("reverse", "mask_only", "locked", "solo", "loop"):
         if field in raw:
             extras[field] = raw[field] is True
     for field, vocabulary in (("color_space", SPACES), ("easing", EASINGS), ("mirror", ("x", "y", "both")),

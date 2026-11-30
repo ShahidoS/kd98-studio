@@ -1,6 +1,6 @@
-# Публикация v0.1.1
+# Публикация KD98 Studio
 
-1. Открой корень исходников как Git-репозиторий. Сделай первый коммит от своего имени и отправь ветку `main` в пустой репозиторий на GitHub. [Импорт существующего кода](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github)
-2. Дождись проверок **Checks** в Actions. Они выполняют тесты Studio и собирают публичные архивы без заводского образа. Для проверки прошивки используй локальный v502 и [команды EDG1](../firmware/README.md).
-3. Создай черновик релиза с тегом `v0.1.1`. Возьми описание из [заметок к релизу](release-v0.1.1.md) и выбери **This is a pre-release**. [Релизы GitHub](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
-4. Прикрепи три ZIP и `SHA256SUMS.txt` из готовой папки релиза. Для повторной сборки из корня репозитория запусти `python tools/package.py`. Файлы появятся в `dist`.
+1. Из корня репозитория запусти тесты из [README](../README.md) и выполни `python tools/package.py`.
+2. Отправь ветку `kd98` в репозиторий KD98 Studio и дождись результатов workflow **Checks**.
+3. Создай черновик релиза с тегом `v0.1.0` на коммите с проверенной сборкой. Используй [описание релиза](release-v0.1.0.md). Отметь выпуск как предварительный.
+4. Прикрепи из `dist/` файлы `KD98-Studio-0.1.0-Windows.zip`, `KD98-Studio-0.1.0-source.zip` и `SHA256SUMS.txt`.

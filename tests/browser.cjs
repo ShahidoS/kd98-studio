@@ -16,11 +16,11 @@ const path = require("node:path");
 const {spawn} = require("node:child_process");
 const {setTimeout: pause} = require("node:timers/promises");
 
-const portNumber = process.env.AKKO_TEST_PORT || "52755";
+const portNumber = process.env.KD98_TEST_PORT || "52755";
 const base = "http://127.0.0.1:" + portNumber;
-const chrome = process.env.AKKO_CHROME || path.join(process.env.ProgramFiles || "C:/Program Files","Google/Chrome/Application/chrome.exe");
-const profile = fs.mkdtempSync(path.join(os.tmpdir(),"akko-studio-browser-"));
-const backend = spawn(process.env.AKKO_PYTHON || "python", [path.join(__dirname,"../studio/studio.py"), "--no-browser", "--port", portNumber,
+const chrome = process.env.KD98_CHROME || path.join(process.env.ProgramFiles || "C:/Program Files","Google/Chrome/Application/chrome.exe");
+const profile = fs.mkdtempSync(path.join(os.tmpdir(),"kd98-studio-browser-"));
+const backend = spawn(process.env.KD98_PYTHON || "python", [path.join(__dirname,"../studio/studio.py"), "--no-browser", "--port", portNumber,
   "--profile", path.join(profile, "studio.json")], {windowsHide:true});
 const processUnderTest = spawn(chrome, ["--headless", "--disable-gpu", "--no-first-run",
   "--disable-background-networking", "--disable-extensions", "--remote-debugging-port=0", "--window-size=1440,900",
@@ -84,31 +84,59 @@ async function test() {
       exceptions.map(detail=> detail.exception?.description));
     throw error;
   }
-  assert.equal(await evaluate("document.querySelectorAll('.side-key').length"),0);
   assert.equal(await evaluate("document.querySelectorAll('.effect-menu-button').length"),93);
-  assert.equal(await evaluate("document.querySelectorAll('.layer-row').length"),4);
-  assert.equal(await evaluate("document.querySelectorAll('.track-row').length"),4);
-  assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),16);
-  assert.equal(await evaluate("document.querySelector('#color-mode').value"),"exact");
-  assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-key=\"56\"]')).backgroundColor"),"rgb(255, 255, 255)");
+  assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),15);
+  assert.equal(await evaluate("document.querySelector('#color-mode').value"),"smooth");
   assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"),true);
   assert.equal(await evaluate("document.querySelector('.keyboard').getBoundingClientRect().width > 640"),true);
 
   const original = await state();
+  assert.equal((await fetch(base + "/kd98-studio.ico")).ok,true);
+  assert.equal(original.library.filter(scene => scene.tags.includes("90 FPS")).length,5);
+  assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,10);
+  await click('[data-scene="boreal-light"]');
+  await until(async () => (await state()).usbFps === 60);
+  await click('[data-pro="diagnostics"]');
+  const limit = element("#usb-fps-limit");
+  await until(() => evaluate(`[${limit}.min,${limit}.max,${limit}.value].join('/') === '15/90/60'`));
+  assert.equal(await evaluate(`!/FPS из/.test(${element("#diagnostic-text")}.textContent)`),true);
+  await evaluate(`${limit}.value=15; ${limit}.dispatchEvent(new Event('input')); ${limit}.dispatchEvent(new Event('change')); true`);
+  await until(async () => (await state()).usbFps===15);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(profile,"studio.json"),"utf8")).usbFps,15);
+  await click('[data-pro="dialog-close"]');
   const service = async (endpoint,data) => {
     const result = await fetch(base + "/api/" + endpoint,{method:"POST",
-      headers:{"Content-Type":"application/json","X-Akko-Token":original.token},body:JSON.stringify(data)});
+      headers:{"Content-Type":"application/json","X-KD98-Token":original.token},body:JSON.stringify(data)});
     assert.equal(result.ok,true);
   };
+  const edited = (await state()).scene;
+  await service("scene", {...edited, name:"Северное сияние · тест"});
+  assert.equal((await state()).usbFps,15);
+  await click('[data-scene="spectral-turbine"]');
+  await until(async () => (await state()).usbFps === 90);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(profile,"studio.json"),"utf8")).usbFps,90);
+
+  await service("scene", {id:"editor-fixture",name:"Световой контур",layers:[
+    {id:"base",kind:"solid",color:"#FFFFFF"},
+    {id:"edge",kind:"contour",rainbow:true,width:2.7},
+    {id:"water",kind:"ripple",color:"#00FFFF",life:950,width:1.1},
+    {id:"rebound",kind:"bounce",color:"#FF00FF",life:1150,width:.8},
+  ]});
+  await until(() => evaluate("document.querySelector('#scene-name').value === 'Световой контур'"));
+  assert.equal(await evaluate("document.querySelectorAll('.layer-row').length"),4);
+  assert.equal(await evaluate("document.querySelectorAll('.track-row').length"),4);
+  assert.equal(await evaluate("document.querySelector('#color-mode').value"),"exact");
+  await until(() => evaluate("getComputedStyle(document.querySelector('[data-key=\"56\"]')).backgroundColor === 'rgb(255, 255, 255)'"));
   await service("transport",{at:750,play:false});
   await pause(180);
   const screenshot = await cdp("Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:false});
-  if (process.env.AKKO_SCREENSHOT) fs.writeFileSync(process.env.AKKO_SCREENSHOT,Buffer.from(screenshot.data,"base64"));
+  if (process.env.KD98_SCREENSHOT) fs.writeFileSync(process.env.KD98_SCREENSHOT,Buffer.from(screenshot.data,"base64"));
 
   await cdp("Page.setDownloadBehavior",{behavior:"allow",downloadPath:profile});
   await click("#json-menu summary");
   await click('[data-action="template"]');
-  const template = await until(() => JSON.parse(fs.readFileSync(path.join(profile,"Akko-Studio-effect-template.json"),"utf8")));
+  const template = await until(() => JSON.parse(fs.readFileSync(path.join(profile,"KD98-Studio-effect-template.json"),"utf8")));
+  assert.equal(template.format,"kd98-studio.scene");
   assert.equal(template.colorMode,"exact");
   assert.equal(template._guide.keyIndices.KeyG,original.keys.findIndex(key => key.code === "KeyG"));
   assert.ok(Number.isInteger(template._guide.keyIndices.NumpadEnter));
@@ -123,7 +151,7 @@ async function test() {
   })()`);
   await until(async () => (await state()).library.length === 17);
   await until(() => evaluate("document.querySelector('#scene-name').value==='Шаблон эффектов'"));
-  await click('[data-scene="contour"]');
+  await click('[data-scene="editor-fixture"]');
   await until(() => evaluate("document.querySelector('#scene-name').value==='Световой контур'"));
   await service("transport",{at:750,play:false});
   await pause(220);
@@ -177,7 +205,7 @@ async function test() {
   await click('.effect-menu-button[data-add="custom_shader"]');
   await evaluate(`(() => {
     const field=document.querySelector('[data-field=shader_language]');field.value='js';field.dispatchEvent(new Event('change',{bubbles:true}));
-    const code=document.querySelector('[data-pro-str=shader]');code.value='function render(x,y,strip_pos,t,state) { return [0,1,0,1]; }';
+    const code=document.querySelector('[data-pro-str=shader]');code.value='function render(x,y,_,t,state) { return [0,1,0,1]; }';
     code.dispatchEvent(new Event('change',{bubbles:true}));return true;
   })()`);
   await click('[data-pro="shader-run"]');
@@ -210,9 +238,9 @@ async function test() {
   await service("transport",{at:duration*.1,play:false});
   await until(async()=>await keyColor()==="rgb(255, 0, 0)");
   await click('[data-pro="media-stop"]');
-  if (process.env.AKKO_TIMING_VIDEO) {
+  if (process.env.KD98_TIMING_VIDEO) {
     await evaluate("window.testVideo=null;const originalCreate=document.createElement.bind(document);document.createElement=(...a)=>{const el=originalCreate(...a);if(a[0]==='video') window.testVideo=el;return el;};true");
-    await loadClip(fs.readFileSync(process.env.AKKO_TIMING_VIDEO),"video/mp4","timing.mp4");
+    await loadClip(fs.readFileSync(process.env.KD98_TIMING_VIDEO),"video/mp4","timing.mp4");
     for (const at of [.3,.8,.15]) {
       await service("transport",{at:duration*at,play:false});
       await until(()=>evaluate(`testVideo && testVideo.readyState>=2 && !testVideo.seeking &&

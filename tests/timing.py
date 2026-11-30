@@ -44,7 +44,7 @@ for duration in (500,1350,60000):
 
 js=scene("custom_shader","continuous",shader_language="js",shader="function render(){ return [1,0,0,1]; }")
 with patch.object(studio.threading.Thread,"start"),patch.object(studio,"WindowsState"),patch.object(
-        studio.Studio,"read_profile",return_value=({"scene":js},"scene")):
+        studio.Studio,"read_profile",return_value=({"scene":js},"scene",studio.USB_FPS)):
     app=studio.Studio(None)
 spec=js["layers"][0]
 packet={"id":"test","kind":"shader","scene":"scene","run":"A"}

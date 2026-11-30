@@ -34,11 +34,6 @@ GROUPS = {
         "reactive_heatmap": "Тепловая карта", "reactive_wpm_meter": "Скорость печати",
         "reactive_combo_burst": "Комбо-вспышка", "reactive_typewriter": "Печатная машинка",
     },
-    "Боковины": {
-        "audio_vu_stereo": "Стерео VU-метр", "edge_mirror": "Проекция краёв", "edge_impact": "Отбойник",
-        "side_gauge": "Вертикальная шкала", "side_scanner": "Вертикальный сканер",
-        "side_hud_status": "Периферийный HUD", "side_waterfall": "Боковой водопад",
-    },
     "Источники": {
         "audio_spectrum": "Аудиоспектр", "audio_pulse": "Аудиопульс", "audio_ripple": "Аудиорябь",
         "screen_ambilight": "Ambilight", "media_gif": "Медиа", "custom_shader": "Слой-шейдер", "game_state": "Игровые данные",
@@ -50,9 +45,9 @@ GROUPS = {
 }
 ICONS = {
     "Фоновые": "wave", "Частицы": "press", "Контур и ретро": "contour", "По нажатию": "ripple",
-    "Боковины": "bounce", "Источники": "breath", "Композиция": "frames",
+    "Источники": "breath", "Композиция": "frames",
 }
-TONES = ("#7FE3CB", "#EACC9B", "#CCA2EF", "#81CAFA", "#EFA2C9", "#7EAFF2", "#C0C5F4")
+TONES = ("#7FE3CB", "#EACC9B", "#CCA2EF", "#81CAFA", "#7EAFF2", "#C0C5F4")
 CATALOG = {
     kind: {"name": name, "group": group, "icon": ICONS[group], "tone": tone, "color": "#00FFFF"}
     for (group, entries), tone in zip(GROUPS.items(), TONES)
@@ -60,16 +55,15 @@ CATALOG = {
 }
 EFFECTS = tuple(CATALOG)
 REACTIVE = frozenset(GROUPS["По нажатию"])
-SIDE_EFFECTS = frozenset(GROUPS["Боковины"])
 ADJUSTMENTS = frozenset(kind for kind in CATALOG if kind.startswith("adj_"))
 
 # These samplers complete a natural period at integer phases.
 PERIODIC = (set(GROUPS["Фоновые"]) - {"solid"}) | {
     "contour_chase", "contour_breathe", "cyber_grid", "heartbeat", "strobe", "marquee",
-    "side_scanner", "plasma", "voronoi", "bouncing_ball", "side_hud_status",
+    "plasma", "voronoi", "bouncing_ball",
 }
 FREE_RUNNING = (set(GROUPS["Частицы"]) - PERIODIC) | {
-    "glitch", "tv_static", "side_waterfall", "custom_shader",
+    "glitch", "tv_static", "custom_shader",
 }
 for kind in PERIODIC | FREE_RUNNING | {"media_gif"}:
     CATALOG[kind]["clock"] = "scene" if kind in PERIODIC or kind == "media_gif" else "continuous"

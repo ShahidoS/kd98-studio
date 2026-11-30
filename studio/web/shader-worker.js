@@ -7,15 +7,15 @@ self.onmessage = ({data}) => {
   try {
     if (data.kind === "compile") {
       shader = new Function('"use strict";\n' + data.code + '\nreturn render;')();
-      if (typeof shader !== "function") throw new TypeError("Нужна функция render(x, y, strip_pos, t, state).");
+      if (typeof shader !== "function") throw new TypeError("Нужна функция render(x, y, _, t, state).");
       send({kind:"ready"});
       return;
     }
     if (data.kind !== "frame" || !shader) return;
     const state=Object.freeze(Object.assign(Object.create(null),data.state));
     const bytes=new Uint8Array(data.positions.length*4);
-    for (const [index,[x,y,strip]] of data.positions.entries()) {
-      const value=shader(x,y,strip,data.time,state);
+    for (const [index,[x,y]] of data.positions.entries()) {
+      const value=shader(x,y,0,data.time,state);
       if (!Array.isArray(value)||value.length!==4||!value.every(Number.isFinite)) {
         throw new TypeError("render должна вернуть массив из четырёх чисел RGBA.");
       }

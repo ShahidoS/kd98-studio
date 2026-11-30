@@ -1,7 +1,6 @@
 """Versioned effect interchange and one-time migration of the original presets."""
 
 from io import BytesIO
-import hashlib
 import json
 import math
 import uuid
@@ -9,46 +8,39 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 from engine import BLENDS, EFFECTS, HEX, defaults, normalize
 from catalog import CATALOG
-from effect_schema import BINDINGS, CONDITIONS, EASINGS, LIMITS, MASKS, SPACES, TARGETS, TRIGGERS
+from effect_schema import BINDINGS, CONDITIONS, EASINGS, LIMITS, MASKS, SPACES, TARGETS, TRIGGERS, compatible_layer
 from geometry import NAMES, LIGHTS, select
 from keys import CODE_TO_KEY
 
 
-FORMAT = "akko-studio.scene"
+FORMAT = "kd98-studio.scene"
+PACK_FORMAT = "kd98-studio.pack"
+LEGACY_FORMAT = "akko-studio.scene"
+LEGACY_PACK_FORMAT = "akko-studio.pack"
 VERSION = 3
-ORIGINAL_PRESETS = {
-    "contour": "9e1733fc6e35528364f6e871e51be562960bbfd6053d4d05f759c73d903540f1",
-    "tide": "644a2e9d5623e100433918f5cf83450a2c4a303ee83b79ada572cd91c85d3668",
-    "copper": "d7fbc8a6a5282156ee68eedb915e8811d50a55b67ec4d5b0f05a2e7a41d93194",
+PRESET_VERSION = 5
+LEGACY_PRESET_IDS = {
+    "contour", "tide", "copper", "signal", "laser", "redline", "arctic", "duet", "metronome",
+    "wasd", "arrows", "rgbrows", "polar-radar", "plasma-window", "desk-scene", "bass-spectrum",
+    "fps-prism", "fps-comets",
 }
 
 
 def library_from_profile(profile):
-    scenes = {scene["id"]: scene for item in (profile or {"scenes": defaults()})["scenes"]
-              if (scene := normalize(item))}
-    if profile is None or profile.get("presetVersion") == VERSION:
+    if profile is None:
+        return {scene["id"]: scene for scene in defaults()}
+    scenes = {scene["id"]: scene for item in profile["scenes"] if (scene := normalize(item))}
+    if profile.get("presetVersion") == PRESET_VERSION:
         return scenes
-    presets = {scene["id"]: scene for scene in defaults()}
-    if profile.get("presetVersion") == 2:
-        for key in ("polar-radar","plasma-window","desk-scene","bass-spectrum"):
-            scenes.setdefault(key,presets[key])
-        return scenes
-    for original in profile["scenes"]:
-        index = original.get("id")
-        if index in ORIGINAL_PRESETS:
-            body = json.dumps(original, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
-            if hashlib.sha256(body).hexdigest() == ORIGINAL_PRESETS[index]:
-                scenes[index] = presets[index]
-    for index, preset in presets.items():
-        scenes.setdefault(index, preset)
-    return scenes
+    return {**library_from_profile(None),
+            **{key: scene for key, scene in scenes.items() if key not in LEGACY_PRESET_IDS}}
 
 
 def parse_scene(raw):
     if not isinstance(raw, dict) or not isinstance(raw.get("layers"), list):
         raise ValueError("В JSON должен быть объект сцены со списком layers.")
     version = raw.get("version", VERSION)
-    if raw.get("format", FORMAT) != FORMAT or type(version) is not int or version not in (1, 2, VERSION):
+    if raw.get("format", FORMAT) not in (FORMAT, LEGACY_FORMAT) or type(version) is not int or version not in (1, 2, VERSION):
         raise ValueError("Формат JSON не поддерживается. Используй шаблон KD98 Studio.")
     duration = raw.get("duration", 4000)
     if type(duration) is not int or not 500 <= duration <= 60000:
@@ -66,6 +58,7 @@ def parse_scene(raw):
     def check(layer, label, depth=0):
         nonlocal count
         count += 1
+        layer = compatible_layer(layer)
         prefix = f"Слой {label}. "
         if count > 32 or depth > 5:
             raise ValueError("В сцене допускается до 32 слоёв и 5 уровней вложенности.")
@@ -83,7 +76,7 @@ def parse_scene(raw):
                 raise ValueError(prefix + f"{field} должен быть целым числом от {low} до {high}.")
         for field in ("targets", "sources"):
             if field in layer and (not isinstance(layer[field], list) or any(
-                    not select([key], keys_only=field == "sources") for key in layer[field])):
+                    not select([key]) for key in layer[field])):
                 raise ValueError(prefix + f"{field} содержит неизвестный индекс, клавишу или группу.")
         if "palette" in layer:
             palette = layer["palette"]
@@ -198,7 +191,7 @@ def template():
 def export_pack(scenes):
     target = BytesIO()
     with ZipFile(target, "w", ZIP_DEFLATED) as archive:
-        payload = {"format":"akko-studio.pack","version":1,
+        payload = {"format":PACK_FORMAT,"version":1,
                    "scenes":[{**scene,"format":FORMAT,"version":VERSION} for scene in scenes]}
         archive.writestr("scenes.json",json.dumps(payload,ensure_ascii=False,indent=2))
     return target.getvalue()
@@ -213,7 +206,7 @@ def import_pack(body):
             if file.file_size > 8_000_000:
                 raise ValueError("Набор сцен слишком велик.")
             payload = json.loads(archive.read(file))
-        if (not isinstance(payload,dict) or payload.get("format")!="akko-studio.pack" or payload.get("version")!=1
+        if (not isinstance(payload,dict) or payload.get("format") not in (PACK_FORMAT, LEGACY_PACK_FORMAT) or payload.get("version")!=1
                 or not isinstance(payload.get("scenes"),list) or not 1<=len(payload["scenes"])<=100):
             raise ValueError("Некорректный формат набора сцен.")
         return [parse_scene(scene) for scene in payload["scenes"]]

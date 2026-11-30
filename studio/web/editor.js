@@ -37,7 +37,7 @@ const TYPES = {
 };
 const SWATCHES = ["#FF0000","#FF8000","#FFFF00","#00FF00","#00FFFF","#0000FF","#FF00FF","#FFFFFF","#000000"];
 const BLENDS = {normal:"Обычное",replace:"Перекрытие",add:"Сложение",screen:"Экран",max:"Максимум",min:"Минимум",multiply:"Умножение",subtract:"Вычитание",hue:"Оттенок",color:"Цвет"};
-const SCOPES = {all:"Всё",keys:"Клавиши",edge:"Контур",sides:"Обе боковины",side_left:"Левая",side_right:"Правая",pick:"Выбранные позиции",custom:"Своя область"};
+const SCOPES = {all:"Всё",keys:"Клавиши",edge:"Контур",pick:"Выбранные позиции",custom:"Своя область"};
 const SOURCES = {all:"Все нажатия",keys:"Клавиши",pick:"Выбранные клавиши",custom:"Свои клавиши",audio:"Бас",system:"Системный флаг",none:"Отключён"};
 const labels = {"(space)":"", "r_Shift":"Shift", "r_Ctrl":"Ctrl", "r_Alt":"Alt", "r_Win":"Win",
   "Print\nScreen":"PrtSc", "Scroll\nLock":"ScrLk", "Page\nUp":"PgUp", "Page\nDown":"PgDn",
@@ -65,7 +65,7 @@ function alertText(value, error = false) {
 
 async function post(path, data) {
   const response = await fetch("/api/" + path, {
-    method: "POST", headers: {"Content-Type":"application/json", "X-Akko-Token":token}, body: JSON.stringify(data),
+    method: "POST", headers: {"Content-Type":"application/json", "X-KD98-Token":token}, body: JSON.stringify(data),
   });
   const answer = await response.json();
   if (!response.ok) throw new Error(answer.error);
@@ -104,6 +104,7 @@ function change() {
 function loadScene(data) {
   scene = data.scene;
   library = data.library;
+  syncUsbFps(data.usbFps);
   playing = data.playing;
   loop = data.loop;
   position = 0;
@@ -125,7 +126,7 @@ function applyPaletteMode() {
 function makeLayer(kind) {
   const info = TYPES[kind];
   return {id:id(), kind, name:info.name, on:true, opacity:100,
-    blend:"normal", scope:info.group === "Боковины" ? "sides" : "all", targets:[], trigger:"all", sources:[],
+    blend:"normal", scope:"all", targets:[], trigger:"all", sources:[],
     color:info.color, color2:kind === "breath" ? "#000000" : "#0000FF", rainbow:kind === "contour",
     speed:1, width:kind === "contour" ? 2.2 : 1.1, life:850, interpolation:"smooth",
     frames:kind === "frames" ? [{at:0, colors:{}}] : [],
@@ -154,7 +155,7 @@ function renderLibrary() {
 
 function buildEffectMenu() {
   const search = $("effect-filter").value.trim().toLocaleLowerCase();
-  const entries = Object.entries(TYPES).filter(([kind,type]) => type.group !== "Боковины" &&
+  const entries = Object.entries(TYPES).filter(([kind,type]) =>
     (kind+" "+type.name+" "+type.group).toLocaleLowerCase().includes(search));
   const groups = [...new Set(entries.map(([,type]) => type.group))];
   $("effects").innerHTML = groups.map(group => `<section class="effect-group"><h3>${group}</h3>${entries
@@ -389,7 +390,7 @@ function refreshEditMode() {
     erase:"Кликни или проведи по клавишам, чтобы удалить цвет",
     rectangle:"Обведи нужную область рамкой",
     lasso:"Обведи нужную область лассо",
-    eyedrop:"Выбери клавишу или боковой сегмент. Shift + Пипетка берёт цвет с экрана.",
+    eyedrop:"Выбери клавишу. Shift + Пипетка берёт цвет с экрана.",
   };
   $("keyboard-hint").textContent = titles[editMode] ?? "Нажми клавишу для проверки отклика";
   $("finish-edit").hidden = !editMode;
@@ -483,14 +484,14 @@ function updateUSB(frame) {
   if (status === frame.usb && usbDetail === frame.detail && $("usb-button").dataset.output === String(output)) return;
   status = frame.usb;
   usbDetail = frame.detail;
-  const stateLabels = {idle:"Предпросмотр", connecting:"Подключение…", live:"RGB на KD98", error:"Сбой USB"};
+  const stateLabels = {idle:"Предпросмотр", connecting:"Подключение…", live:"RGB на KD98", retry:"Повтор USB…"};
   $("usb-state").className = "usb-state " + status;
   $("usb-state").lastElementChild.textContent = stateLabels[status];
   $("usb-state").title = frame.detail || stateLabels[status];
   $("usb-button").innerHTML = icon(output ? "stop" : "usb") + (output ? "Остановить USB" : "На клавиатуру");
   $("usb-button").classList.toggle("streaming",output);
   $("usb-button").dataset.output = String(output);
-  if (frame.detail) alertText(frame.detail, status === "error");
+  if (frame.detail) alertText(frame.detail, status === "retry");
 }
 
 function startPreview() {
@@ -526,19 +527,19 @@ async function action(name) {
     await save();
     const link=document.createElement("a");
     link.href="/api/pack?token="+encodeURIComponent(token);
-    link.download="Akko-Studio.rgbpack";
+    link.download="KD98-Studio.rgbpack";
     link.click();
     return;
   }
   if (name === "template") {
     const download = document.createElement("a");
     download.href = "/api/template";
-    download.download = "Akko-Studio-effect-template.json";
+    download.download = "KD98-Studio-effect-template.json";
     download.click();
     return;
   }
   if (name === "export") {
-    const payload = {format:"akko-studio.scene",version:3,...scene};
+    const payload = {format:"kd98-studio.scene",version:3,...scene};
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
     const link = document.createElement("a");
     link.href = url; link.download = scene.name.replace(/[<>:"/\\|?*]/g,"_")+".json";

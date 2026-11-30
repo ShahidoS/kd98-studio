@@ -4,7 +4,7 @@ from functools import lru_cache
 from math import atan2, cos, floor, hypot, sin, tau
 from random import Random
 
-from geometry import BOTTOM, DISTANCE, EDGE_POSITION, HEIGHT, KEYS, LEFT, LIGHTS, PERIMETER, POSITIONS, RIGHT, ROW_KEYS, TOP, WIDTH, ZONES
+from geometry import BOTTOM, DISTANCE, EDGE_POSITION, KEYS, LEFT, PERIMETER, POSITIONS, RIGHT, ROW_KEYS, TOP
 
 
 def clamp(value):
@@ -127,6 +127,7 @@ GLYPHS = {
     "U":("101","101","101","101","111"), "D":("110","101","101","101","110"),
     "N":("101","111","111","111","101"), "P":("110","101","110","100","100"),
     "M":("101","111","111","101","101"), "C":("111","100","100","100","111"),
+    "9":("111","101","111","001","111"), "8":("111","101","111","101","111"),
 }
 
 
@@ -136,16 +137,14 @@ def background(kind, x, y, p, q, width, index, layer):
     if kind == "solid":
         return 0., 1.
     if kind in ("contour", "contour_chase", "contour_breathe"):
-        path = (ROW_KEYS[0] + ZONES["side_right"] + ROW_KEYS[-1][::-1] + ZONES["side_left"][::-1]
-                if layer.get("include_sides") else PERIMETER)
-        edge = path.index(index) if layer.get("include_sides") and index in path else (
-            EDGE_POSITION.get(index) if not layer.get("include_sides") else None)
+        edge = EDGE_POSITION.get(index)
         if edge is None:
             return 0., 0.
-        lag = ((p*len(path)-edge) if not layer.get("reverse") else (p*len(path)+edge))%len(path)
+        length = len(PERIMETER)
+        lag = (p*length + (edge if layer.get("reverse") else -edge)) % length
         tail = 3+width*4
         if kind == "contour_breathe":
-            return wave(p+edge/len(path)), wave(p)
+            return wave(p+edge/length), wave(p)
         hue = (p-lag/(2.75*7)) % 1 if layer["rainbow"] else clamp(lag/tail)
         return hue, clamp(1-lag/tail)**1.35
     if kind in ("wave", "wave_linear", "wave_radial", "wave_spiral", "wave_diamond", "wave_interference"):
@@ -258,7 +257,7 @@ def background(kind, x, y, p, q, width, index, layer):
     if kind == "strobe":
         return 0., float(p%1 < .24)
     if kind == "marquee":
-        message = layer.get("message","AKKO RGB").upper() or "AKKO"
+        message = layer.get("message", "KD98 RGB").upper() or "KD98"
         tick = (int(x*17)+int(p*len(message)*4))%(len(message)*4)
         col, row = tick%4, min(4,max(0,int(y*5)))
         glyph = GLYPHS.get(message[tick//4], ("000",)*5)
@@ -357,40 +356,3 @@ def reactive(kind, key, origin, age, layer, state, held=False):
         coverage = (window(dx,-travel,width) if same_row else 0.) if wide else clamp(1-distance/width)
         tint = clamp(abs(dx)/10)
     return tint, coverage
-
-
-def sidebar(kind, index, p, scene_state, layer, under, events, now):
-    position = LIGHTS[index].get("strip_pos", 0)
-    right = LIGHTS[index]["zone"] == "side_right"
-    width = layer["width"]*.12
-    if kind == "side_scanner":
-        return position, window(position,triangle(p+.5*right),width)
-    if kind == "side_waterfall":
-        return wave(position+p), max(window(position,(y-p*(.6+x))%1,width)*z
-                                     for x,y,z,_ in particle_seeds("waterfall")[12*right:12*right+12])
-    if kind == "side_gauge":
-        level = scene_state.get(layer.get("metric","typing.wpm"),0)
-        return position, clamp((level-position)*12) if level else 0.
-    if kind == "audio_vu_stereo":
-        channel = "audio.right" if right else "audio.left"
-        level, peak = scene_state.get(channel,0),scene_state.get(channel+".peak",0)
-        return position, max(clamp((level-position)*12) if level else 0,window(position,peak,.065)*bool(peak))
-    if kind == "side_hud_status":
-        if scene_state.get("mic_muted"):
-            return 0., wave(2*p)
-        if scene_state.get("caps_lock"):
-            return .5, float(position>.65)
-        return float(bool(scene_state.get("layout_ru"))), .42
-    if kind == "edge_impact":
-        hit = 0.
-        for strike in events:
-            x,y = POSITIONS[strike.key]
-            travel = (now-strike.at)*13*layer["speed"]/(layer["life"]/1000)
-            hit = max(hit,window(abs(x-(RIGHT if right else LEFT)),travel,1.8)*window(TOP+(1-position)*HEIGHT,y,2.5))
-        return position, hit
-    if kind == "edge_mirror":
-        height = TOP+(1-position)*HEIGHT
-        best = min(range(len(ROW_KEYS)),key=lambda row: abs(POSITIONS[ROW_KEYS[row][0]][1]-height))
-        key = ROW_KEYS[best][-1 if right else 0]
-        return under[key], 1.
-    return 0., 0.

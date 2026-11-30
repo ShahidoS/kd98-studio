@@ -126,7 +126,7 @@ class Tray:
                     4:("Ярче","brighter"),5:("Темнее","dimmer"),6:("Пауза анимации","pause"),
                     7:("Режим кино","cinema"),8:("Выйти","quit")}
         metric=bind(user,"GetSystemMetrics",c.c_int,c.c_int)
-        icon_path=Path(__file__).resolve().parent/"web"/"akko-studio.ico"
+        icon_path=Path(__file__).resolve().parent/"web"/"kd98-studio.ico"
         custom_icon=load_image(None,str(icon_path),1,metric(49),metric(50),0x10)
         icon_data = IconData(size=c.sizeof(IconData),id=1,flags=7,callback=TRAY_MESSAGE,icon=custom_icon or load_icon(None,32512),
                              tip="KD98 Studio")

@@ -3,13 +3,14 @@
 const CURVES={linear:"Линейная", smooth:"Плавная", ease_in:"Ускорение", ease_out:"Замедление", elastic:"Упругая", step:"Ступень"};
 const SPACES={oklch:"OKLCH",hsv:"HSV",rgb:"Линейный RGB"};
 const MASKS={alpha:"Альфа",alpha_invert:"Инверсия альфы",luma:"Яркость",luma_invert:"Инверсия яркости"};
-const GROUP_LABELS={all:"Всё",keys:"Клавиши",sides:"Боковины",side_left:"Левая",side_right:"Правая",
+const GROUP_LABELS={all:"Всё",keys:"Клавиши",
   wasd:"WASD",arrows:"Стрелки",f_row:"F-ряд",numbers:"Цифры",numpad:"Цифровой блок",modifiers:"Модификаторы"};
 const palettes=[["#FFFFFF","#00FFFF","#FF00FF"],["#0000FF","#00FFFF","#FFFFFF"],["#FF0000","#FF8000","#FFFF00"],
   ["#00FF00","#FFFF00","#FFFFFF"],["#FF00FF","#0000FF","#00FFFF"],["#FFFFFF","#FF0000","#0000FF"]];
 let lights=[], coordinates=[], groups={}, bindingSources=[], bindingLimits={}, rules=[], conditions=[], gameToken="";
 let undo=[], redo=[], initial=null, previous=null, replay=false, comparing=false, editRun=0, lastEditRun=0;
 let heldPointer, selectShape, diagnostic={}, audioEnabled=false, mediaTarget, screenStream, loadingScene=false;
+let usbFps, usbFpsMin, usbFpsMax;
 let galleryItem, galleryTimer, galleryAnimation;
 const captures=new Map(), heldKeys=new Set();
 const shaders=new Map();
@@ -18,6 +19,7 @@ let shaderSignals={}, sourceTimes={};
 function initializePro(data) {
   lights=data.lights; groups=data.groups; coordinates=data.positions; bindingSources=data.bindings; bindingLimits=data.limits;
   rules=data.rules; conditions=data.conditions; gameToken=data.gameToken;
+  usbFps=data.usbFps; usbFpsMin=data.device.usb_min_fps; usbFpsMax=data.device.usb_fps;
   for (const [kind,info] of Object.entries(data.catalog)) TYPES[kind]={...info,...TYPES[kind]};
   $("audio-meter").innerHTML="<i></i>".repeat(16);
 }
@@ -99,8 +101,8 @@ function proProperties(layer) {
   }
   if (effect==="strobe") extra+=range("Частота","frequency",layer.frequency??2.5,.25,5,.25," Гц")+
     '<small class="pro-hint">Мигание. Максимум 5 вспышек в секунду.</small>';
-  if (effect==="marquee") extra+=fieldText("Текст латиницей","message",layer.message??"AKKO RGB");
-  if (effect==="side_gauge"||layer.trigger==="system") extra+=selection("Источник шкалы","metric",
+  if (effect==="marquee") extra+=fieldText("Текст латиницей","message",layer.message??"KD98 RGB");
+  if (layer.trigger==="system") extra+=selection("Системный сигнал","metric",
     optionsFor([...bindingSources.filter(s=>!s.startsWith("lfo.")),...conditions.slice(0,5)]),layer.metric??"typing.wpm");
   if (effect==="adj_hsl") extra+=range("Сдвиг оттенка","hue_shift",layer.hue_shift??60,-360,360,1,"°")+
     range("Насыщенность","saturation",layer.saturation??1,0,2,.01,"×")+range("Светлота","lightness",layer.lightness??1,.1,2,.01,"×");
@@ -117,8 +119,8 @@ function proProperties(layer) {
     extra+=selection("Язык","shader_language",{expression:"Математическое выражение",js:"JavaScript"},layer.shader_language??"expression")+
       `<label class="field"><span>${js?"Функция render":"Выражение RGBA"}</span><textarea data-pro-str="shader" rows="${js?7:3}" maxlength="${js?8192:1024}">${escaped(layer.shader??"")}</textarea></label>
       ${js?'<div class="pro-buttons">'+buttonPro("shader-run","Запустить JS")+buttonPro("shader-stop","Остановить")+'</div>'
-        +'<small class="pro-hint">render(x, y, strip_pos, t, state) возвращает [R,G,B,A] от 0 до 1. Код запускается вручную при открытом редакторе.</small>'
-        :'<small class="pro-hint">Переменные x, y, strip_pos, t, bass, mid, high, volume, wpm, health. Функции wave, sin, cos, triangle, noise, clamp.</small>'}`;
+        +'<small class="pro-hint">render(x, y, _, t, state) возвращает [R,G,B,A] от 0 до 1. Код запускается вручную при открытом редакторе.</small>'
+        :'<small class="pro-hint">Переменные x, y, t, bass, mid, high, volume, wpm, health. Функции wave, sin, cos, triangle, noise, clamp.</small>'}`;
   }
   const picking=["pick","custom"].includes(layer.scope)||["pick","custom"].includes(layer.trigger);
   const groupsUI=picking?`<div class="pro-buttons">${Object.entries(GROUP_LABELS).map(([key,name])=>`<button class="button small" data-group-select="${key}">${name}</button>`).join("")}
@@ -155,13 +157,25 @@ function jsonDialog(name,body,help,action) {
 }
 
 function diagnosticText() {
-  return [`Рендер ${diagnostic.fps??0} FPS · USB ${diagnostic.hid??0} FPS из 15 · CPU ${diagnostic.cpu??0}%`,
+  return [`Рендер ${diagnostic.fps??0} FPS · USB ${diagnostic.hid??0} FPS · CPU ${diagnostic.cpu??0}%`,
     output?"Программный режим USB":"Предпросмотр",diagnostic.audio||"Захват звука выключен",
+    ...(output && usbDetail ? [usbDetail] : []),
     ...(diagnostic.reports??[]).map(packet=>`USB #${packet.sequence} · ${packet.bytes} байт данных кадра`)].join("\n");
+}
+
+function syncUsbFps(fps) {
+  if (fps===undefined || fps===usbFps) return;
+  usbFps=fps;
+  const slider=$("usb-fps-limit");
+  if (slider && !slider.matches(":active")) {
+    slider.value=usbFps;
+    $("usb-fps-value").value=`${usbFps} FPS`;
+  }
 }
 
 function proSnapshot(frame) {
   diagnostic=frame.diagnostic??{};
+  syncUsbFps(frame.usbFps);
   shaderSignals=frame.signals??{};
   if (frame.scene===scene.id) {
     sourceTimes=frame.sourceTimes??{};
@@ -228,7 +242,7 @@ function startProHandlers() {
     const file=event.target.files[0]; event.target.value=""; if (!file) return;
     if (file.size>8_000_000) throw new Error("Набор сцен слишком велик.");
     await save();
-    const response=await fetch("/api/import-pack",{method:"POST",headers:{"X-Akko-Token":token},body:file});
+    const response=await fetch("/api/import-pack",{method:"POST",headers:{"X-KD98-Token":token},body:file});
     const data=await response.json(); if (!response.ok) throw new Error(data.error);
     loadScene(data); alertText("Набор сцен загружен");
   });
@@ -316,7 +330,7 @@ function handleProInput(event) {
     if (input.dataset.field==="shader_language") {
       stopShader(layer.id);
       if (input.value==="js"&&(layer.shader??"").startsWith("("))
-        layer.shader="function render(x, y, strip_pos, t, state) {\n  return [(1+Math.cos(6.283*(x-t)))/2, 0, 1, 1];\n}";
+        layer.shader="function render(x, y, _, t, state) {\n  return [(1+Math.cos(6.283*(x-t)))/2, 0, 1, 1];\n}";
       else if (input.value==="expression"&&(layer.shader??"").startsWith("function"))
         layer.shader="(wave(x-t), 0, wave(y+t), 1)";
       change(); renderProperties();
@@ -345,6 +359,27 @@ function showBindings() {
 
 const defaultStops=layer=>[{pos:0,color:layer.color},{pos:1,color:layer.color2}];
 
+function showDiagnostics() {
+  openDialog(`<h2>Диагностика</h2><pre id="diagnostic-text">${escaped(diagnosticText())}</pre>
+    <label class="field" for="usb-fps-limit"><span>Лимит USB <output id="usb-fps-value" for="usb-fps-limit">${usbFps} FPS</output></span>
+    <input id="usb-fps-limit" type="range" min="${usbFpsMin}" max="${usbFpsMax}" step="1" value="${usbFps}"></label>
+    <h3>Приём данных игры</h3><label class="field">Локальный URL <input readonly value="${location.origin}/gsi"></label>
+    <label class="field">Ключ GSI <input readonly value="${escaped(gameToken)}"></label>
+    <small class="pro-hint">CS2 и Dota 2 передают auth.token. Для Minecraft отправь health, maxHealth, armor и maxArmor из адаптера.</small>
+    <div class="pro-buttons">${buttonPro("gsi-cs2","Конфиг CS2")}${buttonPro("gsi-dota","Конфиг Dota 2")}</div>`);
+  const slider=$("usb-fps-limit"), readout=$("usb-fps-value");
+  slider.oninput=()=>{readout.value=`${slider.value} FPS`;};
+  slider.onchange=()=>safely(async()=>{
+    try {
+      await post("usb-fps",{fps:Number(slider.value)});
+    } catch (error) {
+      slider.value=usbFps;
+      readout.value=`${usbFps} FPS`;
+      throw error;
+    }
+  });
+}
+
 async function proAction(name,button,event) {
   const layer=selected();
   if (name==="dialog-close") return $("pro-dialog").close();
@@ -367,17 +402,13 @@ async function proAction(name,button,event) {
     await save();
     loadScene(await post("scene",{id:id(),name:$("quick-name").value||"Новая сцена",duration:4000,colorMode:"exact",layers:effects}));
   }
-  if (name==="diagnostics") return openDialog(`<h2>Диагностика</h2><pre id="diagnostic-text">${escaped(diagnosticText())}</pre>
-    <h3>Приём данных игры</h3><label class="field">Локальный URL <input readonly value="${location.origin}/gsi"></label>
-    <label class="field">Ключ GSI <input readonly value="${escaped(gameToken)}"></label>
-    <small class="pro-hint">CS2 и Dota 2 передают auth.token. Для Minecraft отправь health, maxHealth, armor и maxArmor из адаптера.</small>
-    <div class="pro-buttons">${buttonPro("gsi-cs2","Конфиг CS2")}${buttonPro("gsi-dota","Конфиг Dota 2")}</div>`);
+  if (name==="diagnostics") return showDiagnostics();
   if (name==="gsi-cs2"||name==="gsi-dota") {
     const dota=name==="gsi-dota";
     const feeds=dota?'    "hero" "1"\n    "player" "1"':'    "player_state" "1"\n    "bomb" "1"\n    "phase_countdowns" "1"';
-    const config=`"Akko Studio"\n{\n  "uri" "${location.origin}/gsi"\n  "timeout" "4.0"\n  "buffer" "0.1"\n  "throttle" "0.1"\n  "heartbeat" "4.0"\n  "auth" { "token" "${gameToken}" }\n  "data"\n  {\n${feeds}\n  }\n}\n`;
+    const config=`"KD98 Studio"\n{\n  "uri" "${location.origin}/gsi"\n  "timeout" "4.0"\n  "buffer" "0.1"\n  "throttle" "0.1"\n  "heartbeat" "4.0"\n  "auth" { "token" "${gameToken}" }\n  "data"\n  {\n${feeds}\n  }\n}\n`;
     const url=URL.createObjectURL(new Blob([config],{type:"text/plain"})), anchor=document.createElement("a");
-    anchor.href=url; anchor.download="gamestate_integration_akko_studio"+(dota?"_dota":"")+".cfg";
+    anchor.href=url; anchor.download="gamestate_integration_kd98_studio"+(dota?"_dota":"")+".cfg";
     anchor.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); return;
   }
   if (name==="rules"||name==="conditions") {
@@ -431,10 +462,10 @@ async function proAction(name,button,event) {
   if (name==="shader-stop") return stopShader(layer.id);
   if (name.startsWith("stop-")||name.startsWith("palette-")) {
     if (name==="palette-save") {
-      localStorage.setItem("akko-palette",JSON.stringify(layer.palette??defaultStops(layer))); return alertText("Палитра сохранена");
+      localStorage.setItem("kd98-palette",JSON.stringify(layer.palette??defaultStops(layer))); return alertText("Палитра сохранена");
     }
     if (name==="palette-load") {
-      const stored=localStorage.getItem("akko-palette");
+      const stored=localStorage.getItem("kd98-palette") ?? localStorage.getItem("akko-palette");
       if (!stored) return alertText("Сначала сохрани палитру.");
       layer.palette=JSON.parse(stored);
     }
@@ -611,7 +642,7 @@ async function runShader(layer) {
   const xValues=coordinates.slice(0,layout.length).map(item=>item[0]);
   const yValues=coordinates.slice(0,layout.length).map(item=>item[1]);
   const norm=(value,values)=>(value-Math.min(...values))/(Math.max(...values)-Math.min(...values));
-  const positions=coordinates.map(([x,y],n)=>[norm(x,xValues),norm(y,yValues),lights[n].strip_pos??0]);
+  const positions=coordinates.map(([x,y])=>[norm(x,xValues),norm(y,yValues)]);
   const fail=message=>{ safely(()=>stopShader(layer.id)); alertText(message,true); };
   function send(data) {
     current.deadline=setTimeout(()=>fail("JS-шейдер остановлен по тайм-ауту."),600);

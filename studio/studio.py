@@ -26,9 +26,9 @@ from effect_schema import BINDINGS, CONDITIONS, LIMITS
 from geometry import DEVICE_LAYOUT, LIGHTS, POSITIONS, SMART
 from inputs import WindowsState, game_signal
 from keys import CODE_TO_KEY
-from output import UsbOutput
+from output import FPS as USB_FPS, MIN_FPS as MIN_USB_FPS, UsbOutput
 from rawinput import KeyboardInput
-from scene_format import VERSION, export_pack, import_pack, library_from_profile, parse_scene, template
+from scene_format import LEGACY_PRESET_IDS, PRESET_VERSION, export_pack, import_pack, library_from_profile, parse_scene, template
 from tray import Tray
 
 
@@ -40,7 +40,8 @@ class Studio:
         self.closed = False
         self.rules = []
         self.game_token = secrets.token_urlsafe(24)
-        self.projects, self.active = self.read_profile()
+        self.profile_needs_save = False
+        self.projects, self.active, self.manual_usb_fps = self.read_profile()
         self.manual_active = self.active
         self.scene = self.projects[self.active]
         self.renderer = Renderer(self.scene)
@@ -75,14 +76,16 @@ class Studio:
         self.raw = KeyboardInput(lambda key: self.press(key, True),self.release)
         self.raw_on = False
         self.output_guard = threading.Lock()
-        self.output = UsbOutput(self.frame, self.set_status)
+        self.output = UsbOutput(self.frame, self.set_status, fps=self.manual_usb_fps)
         self.worker = threading.Thread(target=self.animate, name="KD98 compositor", daemon=True)
         self.worker.start()
 
     def read_profile(self):
         if not self.profile.exists():
+            self.profile_needs_save = True
             scenes = library_from_profile(None)
-            return scenes, next(iter(scenes))
+            active = next(iter(scenes))
+            return scenes, active, scenes[active].get("usbFps", USB_FPS)
         try:
             data = json.loads(self.profile.read_text(encoding="utf-8"))
             self.rules = data.get("rules",[]) if isinstance(data.get("rules"), list) else []
@@ -91,28 +94,41 @@ class Studio:
             scenes = library_from_profile(data)
             if not scenes:
                 raise ValueError("Empty profile")
-            active = data.get("active")
-            return scenes, active if active in scenes else next(iter(scenes))
+            self.profile_needs_save = data.get("presetVersion") != PRESET_VERSION
+            if self.profile_needs_save:
+                self.rules = [
+                    rule for rule in self.rules
+                    if not isinstance(rule, dict) or rule.get("scene") not in LEGACY_PRESET_IDS
+                ]
+            saved_active = data.get("active")
+            active = saved_active if saved_active in scenes else next(iter(scenes))
+            preset_fps = scenes[active].get("usbFps", USB_FPS)
+            fps = data.get("usbFps") if active == saved_active else preset_fps
+            if type(fps) is not int or not MIN_USB_FPS <= fps <= USB_FPS:
+                fps = preset_fps
+            return scenes, active, fps
         except (ValueError, KeyError, TypeError) as error:
             raise RuntimeError(f"Повреждён профиль {self.profile.name}: {error}") from error
 
-    def save(self):
+    def save(self, *, usb_fps=None):
         temporary = self.profile.with_suffix(".tmp")
         with temporary.open("w", encoding="utf-8") as destination:
-            json.dump({"presetVersion": VERSION, "active": self.manual_active, "scenes": list(self.projects.values()),
+            json.dump({"presetVersion": PRESET_VERSION, "active": self.manual_active, "scenes": list(self.projects.values()),
+                       "usbFps": self.manual_usb_fps if usb_fps is None else usb_fps,
                        "rules":self.rules,"gameToken":self.game_token},
                       destination, ensure_ascii=False)
         os.replace(temporary, self.profile)
 
-    def update(self, raw):
+    def update(self, raw, *, apply_preset=False):
         scene = normalize(raw)
         with self.condition:
             previous = self.projects.get(scene["id"])
             previous_active = self.manual_active
+            preset_fps = scene.get("usbFps") if apply_preset or previous_active != scene["id"] else None
             self.projects[scene["id"]] = scene
             self.manual_active = scene["id"]
             try:
-                self.save()
+                self.save(usb_fps=preset_fps)
             except OSError:
                 if previous is None:
                     self.projects.pop(scene["id"])
@@ -120,6 +136,8 @@ class Studio:
                     self.projects[scene["id"]] = previous
                 self.manual_active = previous_active
                 raise
+            if preset_fps is not None:
+                self.manual_usb_fps = preset_fps
             self.activate(scene)
         return scene
 
@@ -149,6 +167,11 @@ class Studio:
         self.scene = scene
         self.renderer = next_renderer
         self.transient = transient
+        if not transient:
+            fps = (self.manual_usb_fps if self.active == self.manual_active else
+                   scene.get("usbFps", self.manual_usb_fps))
+            if fps != self.output.fps:
+                self.output.set_fps(fps)
 
     def set_signals(self,data):
         with self.condition:
@@ -229,7 +252,7 @@ class Studio:
             scene = self.projects.get(scene_id)
             if scene is None:
                 raise ValueError("Сцена не найдена.")
-            return self.update(scene)
+            return self.update(scene, apply_preset=True)
 
     def remove(self, scene_id):
         with self.condition:
@@ -238,7 +261,8 @@ class Studio:
             old = self.projects.copy()
             self.projects.pop(scene_id)
             try:
-                return self.select(next(iter(self.projects)) if scene_id == self.manual_active else self.manual_active)
+                active = next(iter(self.projects)) if scene_id == self.manual_active else self.manual_active
+                return self.update(self.projects[active])
             except OSError:
                 self.projects = old
                 raise
@@ -294,13 +318,18 @@ class Studio:
                 self.held.clear()
 
     def set_status(self, state, detail):
-        if state == "error":
-            with self.output_guard:
-                if not self.output.requested:
-                    self.stop_raw()
         with self.condition:
             self.output_state = state
             self.output_detail = detail
+
+    def set_usb_fps(self, fps):
+        if type(fps) is not int or not MIN_USB_FPS <= fps <= USB_FPS:
+            raise ValueError(f"Лимит USB должен быть целым числом от {MIN_USB_FPS} до {USB_FPS} FPS.")
+        with self.condition:
+            if self.manual_usb_fps != fps or self.output.fps != fps:
+                self.save(usb_fps=fps)
+                self.manual_usb_fps = fps
+                self.output.set_fps(fps)
 
     def frame(self):
         with self.condition:
@@ -316,12 +345,12 @@ class Studio:
                     "keys": KEYS,
                     "lights":LIGHTS,"positions":POSITIONS,"groups":SMART,"catalog":CATALOG,
                     "bindings":BINDINGS,"limits":LIMITS,"conditions":CONDITIONS,"rules":self.rules,
-                    "device":DEVICE_LAYOUT["device"],
+                    "device":DEVICE_LAYOUT["device"], "usbFps":self.output.fps,
                     "tray":bool(self.tray and self.tray.available),
                     "gameToken":self.game_token,"playing": self.playing, "loop": self.loop}
 
     def animate(self):
-        previous = time.monotonic()
+        previous = render_at = time.monotonic()
         sample_at = report_at = 0.
         timings = deque(maxlen=60)
         system = {}
@@ -392,10 +421,13 @@ class Studio:
             with self.condition:
                 if renderer is self.renderer:
                     self.rgb = colors
+                    changed = clean != self.colors
                     self.colors = clean
+                    if self.output.requested and changed:
+                        self.output.notify_frame()
                     self.snapshot = {"scene": scene_id, "at": round(position), "play": self.playing,
                                      "usb": self.output_state, "detail": self.output_detail, "raw": self.raw_on,
-                                     "output": self.output.requested,
+                                     "output": self.output.requested, "usbFps": self.output.fps,
                                      "tray":bool(self.tray and self.tray.available),
                                      "rgb": b64encode(colors).decode("ascii"),"audio":state.get("audio.bands",[]),
                                      "sourceTimes":renderer.source_times,
@@ -405,7 +437,12 @@ class Studio:
                     self.revision += 1
                     self.condition.notify_all()
             previous = now
-            time.sleep(max(0, 1 / 60 - (time.monotonic() - now)))
+            render_fps = max(60, self.output.fps) if self.output.requested else 60
+            render_interval = 1 / render_fps
+            render_at += render_interval
+            if render_at <= now:
+                render_at = now + render_interval
+            time.sleep(max(0, render_at - time.monotonic()))
 
     def close(self):
         self.output.close()
@@ -421,7 +458,7 @@ class Studio:
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/editor.js": ("editor.js", "application/javascript"), "/pro.js": ("pro.js", "application/javascript"),
           "/shader-worker.js": ("shader-worker.js", "application/javascript"),
-          "/logo.svg": ("logo.svg", "image/svg+xml"), "/akko-studio.ico": ("akko-studio.ico", "image/x-icon"),
+          "/logo.svg": ("logo.svg", "image/svg+xml"), "/kd98-studio.ico": ("kd98-studio.ico", "image/x-icon"),
           "/device_layout.json": ("../device_layout.json", "application/json")}
 
 
@@ -460,7 +497,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.path == "/api/state":
             return self.respond(200, app.metadata())
         if path.path == "/api/template":
-            return self.respond(200, template(), download="Akko-Studio-effect-template.json")
+            return self.respond(200, template(), download="KD98-Studio-effect-template.json")
         if path.path == "/api/preview":
             scene_id = parse_qs(path.query).get("id",[""])[0]
             with app.condition:
@@ -480,7 +517,7 @@ class Handler(BaseHTTPRequestHandler):
                 archive = export_pack(app.projects.values())
             self.send_response(200)
             self.send_header("Content-Type","application/zip")
-            self.send_header("Content-Disposition",'attachment; filename="Akko-Studio.rgbpack"')
+            self.send_header("Content-Disposition",'attachment; filename="KD98-Studio.rgbpack"')
             self.send_header("Content-Length",str(len(archive)))
             self.end_headers()
             self.wfile.write(archive)
@@ -521,7 +558,8 @@ class Handler(BaseHTTPRequestHandler):
         app = self.server.studio
         path = urlsplit(self.path)
         is_gsi = path.path == "/gsi"
-        if not self.valid_host() or (not is_gsi and self.headers.get("X-Akko-Token") != app.token):
+        header_token = self.headers.get("X-KD98-Token") or self.headers.get("X-Akko-Token")
+        if not self.valid_host() or (not is_gsi and header_token != app.token):
             return self.respond(403, {"error": "Сессия завершена."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -534,11 +572,14 @@ class Handler(BaseHTTPRequestHandler):
                     previous,active = app.projects.copy(),app.manual_active
                     app.projects.update((scene["id"],scene) for scene in scenes)
                     app.manual_active = scenes[0]["id"]
+                    preset_fps = scenes[0].get("usbFps")
                     try:
-                        app.save()
+                        app.save(usb_fps=preset_fps)
                     except OSError:
                         app.projects,app.manual_active = previous,active
                         raise
+                    if preset_fps is not None:
+                        app.manual_usb_fps = preset_fps
                     app.activate(scenes[0])
                 return self.respond(200,app.metadata())
             data = json.loads(body)
@@ -547,7 +588,7 @@ class Handler(BaseHTTPRequestHandler):
             if is_gsi:
                 auth = data.get("auth",{})
                 key = auth.get("token") if isinstance(auth,dict) else None
-                key = key or self.headers.get("X-Akko-Token") or ""
+                key = key or header_token or ""
                 if not isinstance(key,str) or not key.isascii() or not secrets.compare_digest(key,app.game_token):
                     return self.respond(403,{"error":"Неверный ключ GSI."})
                 now = time.monotonic()
@@ -601,6 +642,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/usb":
                 app.usb(data.get("on") is True)
                 return self.respond(200, {"ok": True})
+            elif path == "/api/usb-fps":
+                app.set_usb_fps(data.get("fps"))
+                return self.respond(200, {"usbFps": app.output.fps})
             elif path == "/api/tray":
                 if not app.tray:
                     raise ValueError("Трей запущен только в режиме приложения.")
@@ -641,8 +685,9 @@ def main():
     app = Studio(args.profile)
     try:
         with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-            if not args.profile.exists():
-                app.save()
+            if app.profile_needs_save:
+                with app.condition:
+                    app.save()
             server.studio = app
             url = f"http://127.0.0.1:{server.server_port}/"
             print(f"KD98 Studio — {url}", flush=True)

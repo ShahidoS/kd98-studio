@@ -23,6 +23,5 @@
     node tests/browser.cjs
     python tools/package.py
 
-[Подготовка релиза](docs/publish.md)
 
 Исходный проект — [Akko Studio](https://github.com/ShahidoS/akko-studio). Лицензия — [MIT](LICENSE).

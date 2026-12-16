@@ -134,10 +134,7 @@ class KeyboardInput:
                         if width == 3 and start + 8 + width * reports <= count:
                             for i in range(reports):
                                 offset = start + 8 + i * width
-                                if buffer.raw[offset:offset+width] == b"\x03\xf0\x02":
-                                    self.command(0x7C)  # the Fn hint usage, see keymap.HINT_USAGE
-                                else:
-                                    self.dial.report(window, buffer.raw[offset:offset+width])
+                                self.dial.report(window, buffer.raw[offset:offset+width])
                     if header.kind == 1 and count >= c.sizeof(Header)+c.sizeof(KeyboardData) and belongs(header.device):
                         event = KeyboardData.from_buffer(buffer, c.sizeof(Header))
                         if 0x7C <= event.virtual <= 0x87 and not event.flags & 1:
@@ -172,8 +169,8 @@ class KeyboardInput:
             self.window = window
             try:
                 usages = [(1, 6)]
-                if self.dial:
-                    usages.append((12, 1))  # Consumer Control, KD98 MI_01 Col01: the wheel and the Fn hint
+                if self.dial and self.dial.settings:
+                    usages.append((12, 1))  # Consumer Control, KD98 MI_01 Col01
                 def devices(flags, target):
                     entries = (RawDevice * len(usages))(*(RawDevice(p,u,flags,target) for p,u in usages))
                     return register(entries, len(entries), c.sizeof(RawDevice))

@@ -331,7 +331,6 @@ from keymap import encode_layer as _layer
 _table = _layer({"61":{"kind":"key","code":0x68}})
 assert _table[244:248] == bytes((2,0,0x68,0)) and not any(_table[:244]) and not any(_table[248:574])
 assert _layer({"61":{"kind":"key","code":0x73}})[244:248] == bytes((2,0,0x73,0))
-assert _layer({"61":{"kind":"media","usage":0x2F0}})[244:248] == bytes((3,0xF0,2,0))   # the Fn hint call
 
 print("PASS: Fn+J and Fn+P bytes, slot bounds, transaction order, rejected ACKs, dry run, draft recovery, "
       "stale and repeated confirmations, Base and empty-layer consent, RGB resume.")

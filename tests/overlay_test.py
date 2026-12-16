@@ -56,9 +56,8 @@ assert key(Overlay.paint(FRAME,away.plan({"idle_sec":310},21.)),"KeyA") == (2,4,
 assert away.plan({"idle_sec":0},21.2)[0] > .5 and away.plan({"idle_sec":0},22.) is None
 # Fn hint: the scene sinks, bound keys turn amber, the key that calls the hint cyan; a second press puts it away.
 bound, callers = hint_keys({"62":{"kind":"media","usage":402}, "47":{"kind":"key","code":70},
-                            "61":{"kind":"media","usage":0x2F0}, "60":{"kind":"key","code":0x68,"ctrl":True}, "143":{"kind":"disabled"}})
+                            "61":{"kind":"key","code":0x68}, "60":{"kind":"key","code":0x68,"ctrl":True}, "143":{"kind":"disabled"}})
 assert sorted(bound) == sorted([CODES["KeyJ"],CODES["KeyP"],CODES["KeyG"]]) and callers == [CODES["KeyH"]]
-assert hint_keys({"61":{"kind":"key","code":0x68}}) == ([],[CODES["KeyH"]])
 assert hint_keys({}) == ([],[]) and hint_keys(None) == ([],[])
 hint = Overlay()
 hint.show_hint(bound, callers, 100.)

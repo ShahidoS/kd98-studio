@@ -117,7 +117,7 @@ RETIRED = ("desk-linen", "arena-mint", "violet-mist", "deep-current", "after-hou
            "browser-tabs", "spreadsheet", "focus-breath", "quiet-night")
 
 
-def defaults(version=9):
+def defaults(version=10):
     def layer(key, kind, name, **params):
         return {"id": key, "kind": kind, "name": name, "color_space": "rgb", **params}
 
@@ -381,7 +381,16 @@ def defaults(version=9):
         return [normalize(s) for s in scenes + fresh + extra + latest]
     for scene in latest:
         scene["tags"].remove("Новое")
-    return [normalize(s) for s in scenes + fresh + extra + latest if s["id"] not in RETIRED]
+    current = [s for s in scenes + fresh + extra + latest if s["id"] not in RETIRED]
+    if version == 9:
+        return [normalize(s) for s in current]
+    # Live game data: health along the rows, armour on the bottom row, the bomb timer on the F row.
+    hud = preset("game-hud", "Игровой HUD · CS2, Dota 2", 60, 9000,
+        layer("floor", "gradient_shift", "Тёмный фон", color="#070B14", color2="#141C2E"),
+        layer("hud", "game_state", "Здоровье, броня, бомба", color="#FF7A1A", color2="#35D07F"),
+        layer("tap", "reactive_fade", "След нажатия", color="#FFFFFF", color2="#5B7CFF", life=420), brightness=.7)
+    hud["tags"] = ["Игры", "60 FPS"]
+    return [normalize(s) for s in current + [hud]]
 
 
 @dataclass(frozen=True)

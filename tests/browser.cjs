@@ -290,7 +290,7 @@ async function test() {
     throw error;
   }
   assert.equal(await evaluate("document.querySelectorAll('.effect-menu-button').length"),93);
-  assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),28);
+  assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),29);
   assert.equal(await evaluate("document.querySelector('#color-mode').value"),"smooth");
   assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"),true);
   assert.equal(await evaluate("document.querySelector('.keyboard').getBoundingClientRect().width > 640"),true);
@@ -300,9 +300,20 @@ async function test() {
   const original = await state();
   assert.equal((await fetch(base + "/kd98-studio.ico")).ok,true);
   assert.equal(original.library.filter(scene => scene.tags.includes("90 FPS")).length,5);
-  assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,23);
+  assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,24);
   await click('[data-scene="boreal-light"]');
   await until(async () => (await state()).usbFps === 60);
+  // Automation: the button only fills the list, twice gives no duplicates, and every rule names a scene of the library.
+  await click('[data-pro="rules"]');
+  await click('[data-pro="game-rules"]');
+  await click('[data-pro="game-rules"]');
+  const gameRules = JSON.parse(await evaluate("document.querySelector('#pro-json').value"));
+  const byGame = Object.fromEntries(gameRules.map(rule => [rule.when[0].value,rule.scene]));
+  assert.equal(gameRules.length,Object.keys(byGame).length);
+  assert.equal(byGame["cs2.exe"],"game-hud");
+  assert.equal(byGame["RustClient.exe"],"survival-hotbar");
+  assert.equal(gameRules.every(rule => original.library.some(entry => entry.id === rule.scene)),true);
+  assert.deepEqual((await state()).rules,[]);
   await click('[data-pro="diagnostics"]');
   const limit = element("#usb-fps-limit");
   await until(() => evaluate(`[${limit}.min,${limit}.max,${limit}.value].join('/') === '15/90/60'`));

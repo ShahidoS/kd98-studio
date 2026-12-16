@@ -8,6 +8,6 @@ Run **Start KD98 Studio.cmd** from the Windows ZIP or the [studio](studio) direc
 
 The editor uses 127.0.0.1:29398 and stores scenes on the PC in profile-kd98.json. Studio streams animation at up to 90 FPS and refreshes static scenes periodically. The keyboard returns to its built-in effect after USB output stops.
 
-The library includes five presets with a 90 FPS USB limit and 23 with a 60 FPS limit. Selecting a preset sets its USB limit. The diagnostics slider lets you adjust it manually.
+The library includes five presets with a 90 FPS USB limit and 24 with a 60 FPS limit. Selecting a preset sets its USB limit. The diagnostics slider lets you adjust it manually.
 
 [KD98 USB protocol](docs/kd98-usb.md) · [Scene SDK](docs/rgbpack-sdk.md) · [MIT license](LICENSE)

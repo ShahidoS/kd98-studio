@@ -151,10 +151,19 @@ function openDialog(content) {
   if (!$("pro-dialog").open) $("pro-dialog").showModal();
 }
 
-function jsonDialog(name,body,help,action) {
+function jsonDialog(name,body,help,action,extra="") {
   openDialog(`<h2>${name}</h2><small class="pro-hint">${escaped(help)}</small>
-    <textarea id="pro-json" rows="11" spellcheck="false">${escaped(JSON.stringify(body,null,2))}</textarea>${buttonPro(action,"Сохранить")}`);
+    <textarea id="pro-json" rows="11" spellcheck="false">${escaped(JSON.stringify(body,null,2))}</textarea><div class="pro-buttons">${extra}${buttonPro(action,"Сохранить")}</div>`);
 }
+
+// The scene that fits a game while its window is in front. Process names as Windows reports them.
+const GAME_RULES={
+  "game-hud":["cs2.exe","dota2.exe"],
+  "shooter-loadout":["VALORANT-Win64-Shipping.exe","r5apex.exe","r5apex_dx12.exe","FortniteClient-Win64-Shipping.exe","TslGame.exe","EscapeFromTarkov.exe","Overwatch.exe"],
+  "survival-hotbar":["RustClient.exe","Minecraft.Windows.exe","valheim.exe"],
+  "party-cooldown":["League of Legends.exe"],
+  "rally-dash":["GTA5.exe","ForzaHorizon5.exe","RocketLeague.exe"]
+};
 
 function diagnosticText() {
   return [`Рендер ${diagnostic.fps??0} FPS · USB ${diagnostic.hid??0} FPS · CPU ${diagnostic.cpu??0}%`,
@@ -415,7 +424,17 @@ async function proAction(name,button,event) {
     const wide=name==="rules", example={kind:"process",value:"game.exe"};
     return jsonDialog(wide?"Автоматизация профилей":"Условия слоя",wide?rules:layer.conditions??[],
       "Пример "+JSON.stringify(wide?[{scene:scene.id,when:[example]}]:[example])+". Условия "+conditions.join(", ")+
-      ". Для time_range задай start и end в формате ЧЧ:ММ. Для idle_sec укажи value в секундах.",wide?"save-rules":"save-conditions");
+      ". Для time_range задай start и end в формате ЧЧ:ММ. Для idle_sec укажи value в секундах.",wide?"save-rules":"save-conditions",
+      wide?buttonPro("game-rules","Добавить популярные игры"):"");
+  }
+  if (name==="game-rules") {
+    // Fills the list only. Nothing is stored until «Сохранить».
+    const field=$("pro-json"), list=JSON.parse(field.value), known=new Set(library.map(entry=>entry.id));
+    const taken=new Set(list.flatMap(rule=>(rule.when||[]).filter(item=>item.kind==="process").map(item=>String(item.value).toLowerCase())));
+    for (const [id,games] of Object.entries(GAME_RULES)) if (known.has(id))
+      for (const value of games) if (!taken.has(value.toLowerCase())) list.push({scene:id,when:[{kind:"process",value}]});
+    field.value=JSON.stringify(list.slice(0,30),null,2);
+    return;
   }
   if (name==="save-rules") rules=(await post("rules",{rules:JSON.parse($("pro-json").value)})).rules;
   if (name==="save-conditions") {

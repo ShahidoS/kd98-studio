@@ -121,7 +121,7 @@ class Studio:
             version = data.get("presetVersion")
             if type(version) is int and version > PRESET_VERSION:
                 self.profile_needs_save = False  # written by a newer Studio: leave the file as it is
-            if self.profile_needs_save and data.get("presetVersion") not in (5,6,7,8):
+            if self.profile_needs_save and data.get("presetVersion") not in (5,6,7,8,9):
                 self.rules = [
                     rule for rule in self.rules
                     if not isinstance(rule, dict) or rule.get("scene") not in LEGACY_PRESET_IDS

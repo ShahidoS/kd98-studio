@@ -18,7 +18,7 @@ STUDIO = (
     "web/pro.js", "web/shader-worker.js", "web/style.css",
 )
 DOCS = ("fn-remap.md", "kd98-usb.md", "rgbpack-sdk.md", "publish.md", "release-v0.1.0.md")
-TESTS = ("browser.cjs", "dial_test.py", "effects_smoke.py", "fake_usb.py", "kd98_protocol.py", "keymap_test.py",
+TESTS = ("browser.cjs", "dial_test.py", "effects_smoke.py", "fake_usb.py", "game_test.py", "kd98_protocol.py", "keymap_test.py",
          "osd_test.py", "package_test.py", "rgbpack_sdk.py", "timing.py")
 BINARY = {".ico", ".png"}
 

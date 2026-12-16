@@ -414,7 +414,7 @@ async function proAction(name,button,event) {
   if (name==="diagnostics") return showDiagnostics();
   if (name==="gsi-cs2"||name==="gsi-dota") {
     const dota=name==="gsi-dota";
-    const feeds=dota?'    "hero" "1"\n    "player" "1"':'    "player_state" "1"\n    "bomb" "1"\n    "phase_countdowns" "1"';
+    const feeds=dota?'    "hero" "1"\n    "player" "1"':'    "provider" "1"\n    "player_id" "1"\n    "player_state" "1"\n    "player_weapons" "1"\n    "round" "1"\n    "bomb" "1"\n    "phase_countdowns" "1"';
     const config=`"KD98 Studio"\n{\n  "uri" "${location.origin}/gsi"\n  "timeout" "4.0"\n  "buffer" "0.1"\n  "throttle" "0.1"\n  "heartbeat" "4.0"\n  "auth" { "token" "${gameToken}" }\n  "data"\n  {\n${feeds}\n  }\n}\n`;
     const url=URL.createObjectURL(new Blob([config],{type:"text/plain"})), anchor=document.createElement("a");
     anchor.href=url; anchor.download="gamestate_integration_kd98_studio"+(dota?"_dota":"")+".cfg";

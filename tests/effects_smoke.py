@@ -64,7 +64,7 @@ assert set(RETIRED) & set(ruled) == {"spreadsheet"}
 # v9 to v10: the game HUD is added and nothing else moves.
 v10 = library_from_profile({"presetVersion":9, "scenes":defaults(9)[1:]})
 assert len(defaults(9)) == 28 and list(v10)[-1] == "game-hud" and len(v10) == 28
-assert [l["kind"] for l in v10["game-hud"]["layers"]] == ["gradient_shift","game_state","reactive_fade"]
+assert [l["kind"] for l in v10["game-hud"]["layers"]] == ["gradient_shift","solid","solid","game_state","reactive_fade"]
 # A profile written by a newer Studio is taken as it is.
 assert library_from_profile({"presetVersion":PRESET_VERSION + 1, "scenes":[existing]}) == {"personal": existing}
 for preset_id, scene in presets.items():

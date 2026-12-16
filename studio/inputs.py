@@ -109,17 +109,18 @@ class WindowsState:
         return result
 
 
+BOMB_SECONDS = 40  # CS2 C4 timer. A player's game does not send the countdown, so Studio keeps its own.
+
+
 def game_signal(data, clamp):
-    player = data.get("player", {})
-    player = player if isinstance(player,dict) else {}
-    hero = data.get("hero", {})
-    hero = hero if isinstance(hero,dict) else {}
+    """Reduce a GSI packet (CS2, Dota 2 or a custom adapter) to the values a scene uses."""
+    def section(source, name):
+        value = source.get(name, {})
+        return value if isinstance(value, dict) else {}
+    player, hero, bomb = section(data,"player"), section(data,"hero"), section(data,"bomb")
+    countdown, game_round = section(data,"phase_countdowns"), section(data,"round")
     state = player.get("state", player)
     state = state if isinstance(state,dict) else {}
-    bomb = data.get("bomb",{})
-    bomb = bomb if isinstance(bomb,dict) else {}
-    countdown = data.get("phase_countdowns",{})
-    countdown = countdown if isinstance(countdown,dict) else {}
     def ratio(value, maximum):
         try:
             return clamp(float(value)/max(1.,float(maximum)))
@@ -128,6 +129,24 @@ def game_signal(data, clamp):
     health = ratio(state.get("health",hero.get("health",data.get("health",0))),
                    hero.get("max_health",data.get("maxHealth",100)))
     armor = ratio(state.get("armor",data.get("armor",0)),data.get("maxArmor",100))
-    bomb_value = countdown.get("phase_ends_in",45) if countdown.get("phase") in ("bomb","planted") else 45
-    bomb_value = bomb.get("countdown",bomb_value) if bomb.get("state")=="planted" or countdown.get("phase")=="bomb" else 0
-    return {"game.health":health,"game.armor":armor,"game.bomb":ratio(bomb_value,45)}
+    # Clip of the weapon in hand. Knives and grenades have no clip: treat them as full.
+    ammo = 1.
+    for weapon in section(player,"weapons").values():
+        if isinstance(weapon,dict) and weapon.get("state") in ("active","reloading") and "ammo_clip_max" in weapon:
+            ammo = ratio(weapon.get("ammo_clip",0),weapon["ammo_clip_max"])
+    # Observers get the countdown, players only the fact that the bomb is planted.
+    planted = (game_round.get("bomb")=="planted" or bomb.get("state") in ("planted","defusing")
+               or countdown.get("phase")=="bomb")
+    seconds = bomb.get("countdown") if bomb.get("state") in ("planted","defusing") else (
+        countdown.get("phase_ends_in") if countdown.get("phase")=="bomb" else None)
+    try:
+        seconds = min(float(BOMB_SECONDS),max(0.,float(seconds))) if seconds is not None else None
+    except (TypeError,ValueError,OverflowError):
+        seconds = None
+    outcome = game_round.get("bomb") if game_round.get("bomb") in ("defused","exploded") else ""
+    team, winner = player.get("team"), game_round.get("win_team")
+    result = 0 if game_round.get("phase")!="over" or not isinstance(team,str) or not isinstance(winner,str) else (
+        1 if team==winner else -1)
+    return {"game.health":health,"game.armor":armor,"game.ammo":ammo,
+            "game.flashed":ratio(state.get("flashed",0),255),"game.burning":ratio(state.get("burning",0),255),
+            "game.planted":planted,"game.countdown":seconds,"game.bomb_result":outcome,"game.result":result}

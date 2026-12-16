@@ -27,7 +27,7 @@ from compositor import active_condition, clamp, linear, srgb
 from desktop import DesktopCapture
 from effect_schema import BINDINGS, CONDITIONS, LIMITS
 from geometry import DEVICE_LAYOUT, LIGHTS, POSITIONS, SMART
-from inputs import WindowsState, game_signal
+from inputs import BOMB_SECONDS, WindowsState, game_signal
 from keys import CODE_TO_KEY
 from output import FPS as USB_FPS, MIN_FPS as MIN_USB_FPS, UsbOutput
 from rawinput import KeyboardInput
@@ -408,6 +408,25 @@ class Studio:
                         result["rgbResumed"] = True
         return result
 
+    def game_update(self, values, now):
+        """Store one game packet. The caller holds `condition`."""
+        signals = self.signals
+        fresh = now-signals.get("game.at",0) < 8
+        if fresh and values["game.health"] < signals.get("game.health",0):
+            signals["game.damage_at"] = now
+        planted, seconds = values.pop("game.planted"), values.pop("game.countdown")
+        outcome, result = values.pop("game.bomb_result"), values.pop("game.result")
+        if planted:
+            if seconds is not None:
+                signals["game.bomb_at"] = now-(BOMB_SECONDS-seconds)
+            elif not fresh or "game.bomb_at" not in signals:
+                signals["game.bomb_at"] = now  # the plant itself: Studio runs the timer from here
+        elif signals.pop("game.bomb_at",None) is not None and outcome:
+            signals.update({"game.bomb_result":outcome,"game.bomb_end_at":now})
+        if result and not signals.get("game.result"):
+            signals["game.result_at"] = now
+        signals.update({**values,"game.result":result,"game.at":now})
+
     def keyboard_present(self):
         """Is a KD98 plugged in. Asked by the wheel a few times a second, so the answer is kept for two seconds."""
         checked, present = self.present
@@ -528,7 +547,9 @@ class Studio:
             with self.condition:
                 state = {**system,**self.signals}
                 if now-state.get("game.at",0)>8:
-                    state.update({"game.health":0,"game.armor":0,"game.bomb":0})
+                    state = {k:v for k,v in state.items() if not k.startswith("game.")}
+                elif "game.bomb_at" in state:
+                    state["game.bomb"] = clamp((BOMB_SECONDS-(now-state["game.bomb_at"]))/BOMB_SECONDS)
                 if now-state.get("audio.at",0)>.25:
                     state = {k:v for k,v in state.items() if not k.startswith("audio.")}
                 if not self.transient:
@@ -777,9 +798,7 @@ class Handler(BaseHTTPRequestHandler):
                 now = time.monotonic()
                 values = game_signal(data,clamp)
                 with app.condition:
-                    if now-app.signals.get("game.at",0)<8 and values["game.health"]<app.signals.get("game.health",0):
-                        app.signals["game.damage_at"]=now
-                    app.signals.update({**values,"game.at":now})
+                    app.game_update(values,now)
                 return self.respond(200,{"ok":True})
             path = path.path
             if path == "/api/scene":

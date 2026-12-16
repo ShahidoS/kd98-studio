@@ -384,10 +384,12 @@ def defaults(version=10):
     current = [s for s in scenes + fresh + extra + latest if s["id"] not in RETIRED]
     if version == 9:
         return [normalize(s) for s in current]
-    # Live game data: health along the rows, armour on the bottom row, the bomb timer on the F row.
+    # Live game data: health on 1…0, armour on the F row, the clip on R, the bomb timer on the numpad.
     hud = preset("game-hud", "Игровой HUD · CS2, Dota 2", 60, 9000,
         layer("floor", "gradient_shift", "Тёмный фон", color="#070B14", color2="#141C2E"),
-        layer("hud", "game_state", "Здоровье, броня, бомба", color="#FF7A1A", color2="#35D07F"),
+        layer("move", "solid", "Движение", scope="pick", targets=["wasd"], color="#2B4FA8"),
+        accent("Бег, присед, прыжок", "#1F6F8C", "ShiftLeft", "ControlLeft", "Space"),
+        layer("hud", "game_state", "Здоровье, броня, патроны, бомба", color="#FF2A1F", color2="#35D07F"),
         layer("tap", "reactive_fade", "След нажатия", color="#FFFFFF", color2="#5B7CFF", life=420), brightness=.7)
     hud["tags"] = ["Игры", "60 FPS"]
     return [normalize(s) for s in current + [hud]]

@@ -3,11 +3,18 @@ import ctypes as c
 from ctypes import wintypes as w
 import time
 
-MODS = {"Shift":4, "Ctrl":2, "Alt":1, "Tab":0}  # RegisterHotKey modifier. Tab reserves the bare volume keys.
-MODES = ("off", "light", "music", "timeline", "scenes", "tabs")
+# RegisterHotKey modifier. Tab reserves the bare volume keys while it is held.
+# "Wheel" is the wheel on its own: the bare keys stay reserved while no modifier is held.
+MODS = {"Wheel":0, "Shift":4, "Ctrl":2, "Alt":1, "Tab":0}
+MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs")
+# "menu" keeps several functions on one modifier: a turn runs the current one,
+# a press of the wheel moves to the next and the on-screen hint names it.
+MENU = ("volume", "light", "scenes", "tabs", "music")
+MENU_NAMES = {"volume":"Громкость", "light":"Яркость RGB", "scenes":"Сцены", "tabs":"Вкладки", "music":"Музыка"}
+LABELS = {"Wheel":"Колесо"}
 # Tab switching sends keys, so it is offered only where the result is predictable:
 # with Ctrl held a Tab makes Ctrl+Tab, with Tab held Studio sends Ctrl+PageDown/PageUp.
-ALLOWED = {"Tab":("off", "tabs"), "Ctrl":MODES, "Shift":MODES[:-1], "Alt":MODES[:-1]}
+ALLOWED = {"Tab":("off", "tabs"), "Wheel":MODES, "Ctrl":MODES, "Shift":MODES[:-1], "Alt":MODES[:-1]}
 VK_TAB, VK_SHIFT, VK_CONTROL, VK_PRIOR, VK_NEXT = 0x09, 0x10, 0x11, 0x21, 0x22
 VOLUME = {0xEA:-1, 0xE2:0, 0xE9:1}
 MOD_VK = {"Shift":0x10, "Ctrl":0x11, "Alt":0x12, "Tab":0x09}
@@ -46,15 +53,53 @@ class StudioDial:
         self.down = None
         self.previous = 0
         self.pending = {}
+        self.menu = {}
+        self.connected = lambda: True  # set by the application: is a KD98 plugged in
 
-    def stop(self):
+    def menu_items(self, name):
+        # Plain volume is a menu entry only for the wheel on its own: with a
+        # modifier held, releasing the modifier already gives volume back.
+        return tuple(mode for mode in MENU if (name == "Wheel" if mode == "volume" else mode in ALLOWED[name]))
+
+    def current(self, name):
+        """The function a turn of the wheel runs for this modifier."""
+        mode = self.settings.get(name)
+        return self.menu_items(name)[self.menu.get(name, 0)] if mode == "menu" else mode
+
+    def release(self):
         # Must run on the Windows message thread that reserved the keys.
         for index in self.reserved:
             self.user.UnregisterHotKey(None, index)
         self.reserved.clear()
         self.pending.clear()
-        self.held.clear()
         self.armed = None
+
+    def stop(self):
+        self.release()
+        self.held.clear()
+
+    def wanted(self):
+        if len(self.held) == 1:
+            name = next(iter(self.held))[0]
+            return name if name in self.settings else None
+        if not self.held and "Wheel" in self.settings and self.connected():
+            return "Wheel"
+        return None
+
+    def arm(self, name):
+        """Reserve the volume keys for `name`. With the menu on plain volume only the press is taken."""
+        self.release()
+        if not name:
+            return
+        keys = ((2, 0xAD),) if self.current(name) == "volume" else ((1, 0xAE), (2, 0xAD), (3, 0xAF))
+        for index, vk in keys:
+            if not self.user.RegisterHotKey(None, index, MODS[name], vk):
+                self.release()
+                self.error = f"Сочетание {LABELS.get(name, name)} занято другой программой."
+                return
+            self.reserved.append(index)
+        self.error = ""
+        self.armed = name
 
     def unplugged(self):
         self.stop()
@@ -69,11 +114,19 @@ class StudioDial:
         Raw Input can miss a key release (lock screen, secure desktop, sleep).
         Without this check Shift/Ctrl/Alt + volume would stay reserved.
         """
-        if self.reserved and self.armed and not self.key_down(self.armed):
+        if self.reserved and self.armed in MOD_VK and not self.key_down(self.armed):
             self.stop()
+        # The wheel on its own has no key press to arm it, and it must let go
+        # of the volume keys when the keyboard is unplugged.
+        wanted = self.wanted()
+        if self.armed == "Wheel" and wanted != "Wheel":
+            self.release()
+        elif self.armed is None and wanted == "Wheel" and not self.error:
+            self.arm("Wheel")
 
     def describe(self):
-        return {"modes": dict(self.settings), "armed": self.armed, "last": self.last, "error": self.error}
+        menu = {name: self.current(name) for name, mode in self.settings.items() if mode == "menu"}
+        return {"modes": dict(self.settings), "menu": menu, "armed": self.armed, "last": self.last, "error": self.error}
 
     def configure(self, settings):
         if not isinstance(settings, dict) or set(settings) - MODS.keys() or any(
@@ -84,6 +137,7 @@ class StudioDial:
         self.settings = {k:v for k,v in settings.items() if v != "off"}
         self.down = None
         self.error = self.last = ""
+        self.menu = {name: index for name, index in self.menu.items() if self.settings.get(name) == "menu"}
 
     def modifier(self, code, pressed):
         name = MOD_KEYS.get(code)
@@ -97,21 +151,9 @@ class StudioDial:
             held.add(token)
         if held == self.held:
             return
-        self.stop()
         self.held = held
-        if len(held) != 1:
-            return
-        name = next(iter(held))[0]
-        if name not in self.settings:
-            return
-        for index, vk in enumerate((0xAE, 0xAD, 0xAF), 1):
-            if not self.user.RegisterHotKey(None, index, MODS[name], vk):
-                self.stop()
-                self.error = f"Сочетание {name} занято другой программой."
-                return
-            self.reserved.append(index)
         self.error = ""
-        self.armed = name
+        self.arm(self.wanted())
 
     def report(self, window, report):
         if len(report) != 3:
@@ -143,6 +185,21 @@ class StudioDial:
         if not mode:
             return
         now = time.monotonic()
+        if mode == "menu":
+            items = self.menu_items(name)
+            if not direction:
+                if now-self.previous < .30:
+                    return
+                self.previous = now
+                self.menu[name] = (self.menu.get(name, 0) + 1) % len(items)
+                text = "Колесо · " + MENU_NAMES[items[self.menu[name]]]
+                self.last, self.error = LABELS.get(name, name) + " · " + text, ""
+                self.notify(text, None)
+                self.arm(name)  # plain volume keeps only the press reserved
+                return
+            mode = items[self.menu.get(name, 0)]
+            if mode == "volume":
+                return
         limit = .30 if mode in ("music","scenes") or direction == 0 else .06 if mode == "tabs" else .035
         if now-self.previous < limit:
             return
@@ -156,7 +213,7 @@ class StudioDial:
     def run(self, name, mode, direction, window):
         try:
             text = self.apply(mode, direction, window)
-            self.last = name + " · " + text
+            self.last = LABELS.get(name, name) + " · " + text
             self.error = ""
             level = None
             if mode == "light":

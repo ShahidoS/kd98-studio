@@ -88,6 +88,8 @@ class Studio:
         self.output_state = "idle"
         self.output_detail = ""
         self.dial = StudioDial(self, self.defer_dial)
+        self.dial.connected = self.keyboard_present
+        self.present = (0, True)
         threading.Thread(target=self.dial_worker, name="KD98 dial", daemon=True).start()
         self.raw = KeyboardInput(lambda key: self.on_key(key, True),lambda key: self.on_key(key, False), self.dial)
         self.raw_on = False
@@ -395,6 +397,19 @@ class Studio:
                     if result is not None:
                         result["rgbResumed"] = True
         return result
+
+    def keyboard_present(self):
+        """Is a KD98 plugged in. Asked by the wheel a few times a second, so the answer is kept for two seconds."""
+        checked, present = self.present
+        now = time.monotonic()
+        if now - checked > 2:
+            try:
+                from device import WindowsUsb
+                present = bool(WindowsUsb().paths())
+            except (DeviceError, OSError, AttributeError):
+                present = True  # cannot tell: behave as before
+            self.present = (now, present)
+        return present
 
     def configure_dial(self, settings):
         self.stop_raw()

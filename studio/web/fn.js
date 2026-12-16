@@ -220,6 +220,10 @@
     if (!confirm("Перезаписать весь слой " + layer + " на KD98?\n" + summary(bindings, layer) +
       "\nНазначения вне списка будут сброшены. Прежний слой с клавиатуры не читается, его копии нет." +
       "\nАктивный RGB возобновится после записи. Запись экспериментальная.")) return false;
+    const combos = Object.values(bindings).some(a => a.kind === "key" && (a.ctrl || a.shift || a.alt || a.win));
+    if (combos && !confirm("В слое есть сочетания с Ctrl, Shift, Alt или Win. На KD98 такое назначение (Fn + L → Win + E) " +
+      "отключило все назначения слоя, пока его не убрали. Если после записи Fn перестанет работать, " +
+      "убери сочетания и запиши слой снова. Продолжить?")) return false;
     if (empty && !confirm("Слой пуст. Запись сбросит все назначения этого слоя на клавиатуре. Продолжить?")) return false;
     if (layer === "base" && !confirm("Base — это обычные клавиши без Fn. Их прежние назначения будут заменены, " +
       "а восстановить их из Studio нельзя. Продолжить?")) return false;
@@ -233,9 +237,10 @@
     music:["Музыка","Предыдущий / следующий трек   ·   Нажатие — пауза"],
     scenes:["Сменить сцену","Листать избранное (от двух сцен) или все   ·   Нажатие — пауза"],
     timeline:["Позиция в сцене","Назад / вперёд на 0,25 с   ·   Нажатие — пауза"],
+    menu:["Меню функций","Поворот — текущая функция   ·   Нажатие — следующая, название появится на экране"],
     tabs:["Вкладки","Предыдущая / следующая вкладка в активном окне"]
   };
-  const allowed = name => name === "Tab" ? ["off","tabs"] : Object.keys(modes).filter(mode => mode !== "tabs" || name === "Ctrl");
+  const allowed = name => name === "Tab" ? ["off","tabs"] : Object.keys(modes).filter(mode => mode !== "tabs" || name === "Ctrl" || name === "Wheel");
   const presets = {
     print:["Print Screen",{kind:"key",code:70}],
     calc:["Калькулятор",{kind:"media",usage:402}],
@@ -255,15 +260,17 @@
     const fields = {};
     const panel = $("setup-dial");
     panel.replaceChildren();
-    for (const name of ["Shift","Ctrl","Alt","Tab"]) {
+    for (const name of ["Wheel","Shift","Ctrl","Alt","Tab"]) {
       const row = document.createElement("label");
       const key = document.createElement("kbd");
-      key.textContent = name + " + колесо";
+      key.textContent = name === "Wheel" ? "Колесо без клавиш" : name + " + колесо";
       const field = fields[name] = document.createElement("select");
       const hint = document.createElement("small");
       for (const value of allowed(name)) field.add(new Option(modes[value][0],value));
       field.onchange = () => {
-        hint.textContent = modes[field.value][1];
+        hint.textContent = modes[field.value][1] + (name === "Wheel" && field.value !== "off"
+          ? "   ·   Пока режим включён, клавиши громкости других устройств не работают" +
+            (field.value === "menu" ? " (в пункте «Громкость» — только их Mute)" : "") : "");
         hint.hidden = !hint.textContent;
       };
       row.append(key,field,hint);
@@ -277,7 +284,7 @@
     }
     function describe(values) {
       const active = Object.entries(values || {}).filter(([,mode]) => mode && mode !== "off")
-        .map(([name,mode]) => name + " — " + modes[mode][0].toLowerCase());
+        .map(([name,mode]) => (name === "Wheel" ? "колесо без клавиш" : name) + " — " + modes[mode][0].toLowerCase());
       return active.length ? "Сейчас работает: " + active.join(", ") + "." : "Все режимы колеса отключены. Колесо меняет только громкость.";
     }
     fill(settings);
@@ -348,7 +355,7 @@
     combos.replaceChildren();
     const suggestions = [
       ["KeyJ","calc"], ["KeyP","print"], ["ArrowLeft","home"], ["ArrowRight","end"],
-      ["KeyS","shot"], ["KeyV","clip"], ["KeyT","reopen"], ["KeyE","explorer"]
+      ["KeyE","explorer"]
     ];
     const applied = new Set();
     for (const [code, choice] of suggestions) {

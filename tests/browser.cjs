@@ -87,12 +87,12 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   assert.equal((await state()).active,active);
 
   // Wheel: nothing is on until the user applies it, and music is never preselected.
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","off","off","off"]);
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[5,6,5,2]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","off","off","off","off"]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[7,6,7,6,2]);
   assert.match(await text("#dial-status"),/отключены/);
   await fits("#setup",["#dial-save","#dial-off","#dial-default","#setup-next","#setup-back"]);
   await click("#dial-default");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["light","off","scenes","off"]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","light","off","scenes","off"]);
   await pause(150);
   assert.deepEqual((await keymap()).bindings.dial,{});
   await click("#dial-save");
@@ -113,7 +113,7 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   await step(4);
 
   // Fn suggestions are optional. With none chosen the wizard offers to leave the layer alone.
-  assert.equal(await evaluate("document.querySelectorAll('#setup-combos input').length"),8);
+  assert.equal(await evaluate("document.querySelectorAll('#setup-combos input').length"),5);
   assert.equal(await evaluate("document.querySelectorAll('#setup-combos input:checked').length"),0);
   assert.equal(await text("#setup-next"),"Оставить как есть");
   for (const code of ["KeyJ","KeyP"]) await click(`#setup-combos input[data-hw="${hw(code)}"]`);

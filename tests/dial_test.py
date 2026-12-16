@@ -144,7 +144,7 @@ with patch("studio_dial.c.WinDLL", create=True):
     assert user.UnregisterHotKey.call_count == 1
     user.RegisterHotKey.side_effect = None
     dial.modifier("ControlLeft",False)
-    assert dial.describe() == {"modes":{"Ctrl":"music"}, "armed":None, "last":dial.last, "error":dial.error}
+    assert dial.describe() == {"modes":{"Ctrl":"music"}, "menu":{}, "armed":None, "last":dial.last, "error":dial.error}
 
     # Settings: unknown names are refused, "off" means absent, nothing is on by default.
     for bad in (None, [], {"Win":"light"}, {"Shift":"volume"}, {"Shift":None}):
@@ -279,5 +279,91 @@ with patch("studio_dial.c.WinDLL", create=True):
     count, batch, size = dial.user.SendInput.call_args.args
     assert (count, size) == (4, 40) and [(e.key.vk, e.key.flags) for e in batch] == [(0x11,0),(0x22,1),(0x22,3),(0x11,2)]
     dial.armed = None
+# Menu: one modifier, the wheel press picks the function and the hint names it.
+with patch("studio_dial.c.WinDLL", create=True):
+    dial = dial_for({"Ctrl":"menu", "Alt":"menu"})
+    dial.apply = Mock(return_value="OK")
+    shown = []
+    dial.notify = lambda text, level=None: shown.append(text)
+    assert dial.menu_items("Ctrl") == ("light","scenes","tabs","music") and dial.menu_items("Alt") == ("light","scenes","music")
+    dial.modifier("ControlLeft",True)
+    click(dial,UP,1)
+    assert dial.apply.call_args.args[:2] == ("light",1)
+    click(dial,MUTE,0)
+    assert shown[-1] == "Колесо · Сцены" and dial.describe()["menu"] == {"Ctrl":"scenes","Alt":"light"}
+    assert dial.apply.call_count == 1  # the press only switches, nothing is toggled
+    click(dial,DOWN,-1)
+    assert dial.apply.call_args.args[:2] == ("scenes",-1)
+    click(dial,MUTE,0); click(dial,UP,1)
+    assert dial.apply.call_args.args[:2] == ("tabs",1)
+    click(dial,MUTE,0); click(dial,MUTE,0)
+    assert shown[-1] == "Колесо · Яркость RGB"  # wraps round
+    # A second press inside the rate limit does not skip a function.
+    dial.report(1,MUTE); dial.hotkey(1,HOTKEY[0]); dial.report(1,RELEASED)
+    dial.report(1,MUTE); dial.hotkey(1,HOTKEY[0]); dial.report(1,RELEASED)
+    assert dial.describe()["menu"]["Ctrl"] == "scenes"
+    dial.modifier("ControlLeft",False)
+    # The choice survives a settings save but not a change of mode.
+    dial.configure({"Ctrl":"menu"})
+    assert dial.describe()["menu"] == {"Ctrl":"scenes"}
+    dial.configure({"Ctrl":"light"})
+    assert dial.describe()["menu"] == {} and dial.menu == {}
+    try:
+        dial.configure({"Tab":"menu"})
+        raise AssertionError("Tab must not take the menu")
+    except ValueError:
+        pass
+
+# The wheel on its own: reserved by the timer while no modifier is held, released when the keyboard is gone.
+with patch("studio_dial.c.WinDLL", create=True):
+    dial = dial_for({"Wheel":"menu", "Shift":"light"})
+    user = dial.user
+    dial.apply = Mock(return_value="OK")
+    shown = []
+    dial.notify = lambda text, level=None: shown.append(text)
+    assert dial.menu_items("Wheel") == ("volume","light","scenes","tabs","music")
+    assert dial.armed is None and not user.RegisterHotKey.called  # nothing happens off the message thread
+    dial.tick()
+    # Plain volume first: only the press is taken, a turn still reaches Windows.
+    assert dial.armed == "Wheel" and dial.reserved == [2]
+    assert [call.args[2:] for call in user.RegisterHotKey.call_args_list] == [(0,0xAD)]
+    click(dial,UP,1)
+    assert not dial.apply.called
+    click(dial,MUTE,0)
+    assert shown[-1] == "Колесо · Яркость RGB" and dial.reserved == [1,2,3] and dial.last.startswith("Колесо · ")
+    click(dial,UP,1)
+    assert dial.apply.call_args.args[:2] == ("light",1)
+    # Another modifier takes over while it is held, and an unassigned one leaves volume alone.
+    dial.modifier("ShiftLeft",True)
+    assert dial.armed == "Shift"
+    dial.modifier("ShiftLeft",False)
+    assert dial.armed == "Wheel" and dial.reserved == [1,2,3]
+    dial.modifier("AltLeft",True)
+    assert dial.armed is None and not dial.reserved
+    dial.tick()
+    assert dial.armed is None
+    dial.modifier("AltLeft",False)
+    # Unplugged: the volume keys of other devices work again until the KD98 is back.
+    dial.connected = lambda: False
+    dial.tick()
+    assert dial.armed is None and not dial.reserved
+    dial.connected = lambda: True
+    dial.unplugged(); dial.tick()
+    assert dial.armed == "Wheel"
+    # Back to plain volume at the end of the list.
+    for _ in range(4):
+        click(dial,MUTE,0)
+    assert shown[-1] == "Колесо · Громкость" and dial.reserved == [2]
+    # A busy key is reported once, not retried four times a second.
+    dial.stop(); user.RegisterHotKey.reset_mock(); user.RegisterHotKey.return_value = 0
+    dial.tick(); dial.tick()
+    assert user.RegisterHotKey.call_count == 1 and "Колесо занято" in dial.error
+    user.RegisterHotKey.return_value = 1
+    # A single function without the menu.
+    dial = dial_for({"Wheel":"tabs"})
+    dial.send_keys = Mock()
+    dial.tick(); click(dial,UP,1)
+    assert dial.send_keys.call_args.args[0] == [studio_dial.VK_CONTROL, studio_dial.VK_NEXT]
+
 print("PASS: wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
       "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

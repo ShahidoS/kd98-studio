@@ -326,5 +326,11 @@ with tempfile.TemporaryDirectory() as folder:
         assert outcome and outcome[0]["written"] and app.keymap.data["fn"] == {"62": CALC}
         assert not app.keymap_writing.locked()
 
+# F13…F24 are plain keys without modifiers: 02 00 68 00 for the hint key on Fn+H.
+from keymap import encode_layer as _layer
+_table = _layer({"61":{"kind":"key","code":0x68}})
+assert _table[244:248] == bytes((2,0,0x68,0)) and not any(_table[:244]) and not any(_table[248:574])
+assert _layer({"61":{"kind":"key","code":0x73}})[244:248] == bytes((2,0,0x73,0))
+
 print("PASS: Fn+J and Fn+P bytes, slot bounds, transaction order, rejected ACKs, dry run, draft recovery, "
       "stale and repeated confirmations, Base and empty-layer consent, RGB resume.")

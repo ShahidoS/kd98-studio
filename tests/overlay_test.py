@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"studio"))
-from overlay import AWAY_LEVEL, CODES, DEFAULTS, F_ROW, NUMPAD, Overlay, RED, WHITE, normalize
+from overlay import AMBER, AWAY_LEVEL, CODES, CYAN, DEFAULTS, F_ROW, HINT_SECONDS, NUMPAD, Overlay, RED, WHITE, normalize
+from keymap import hint_keys
 
 FRAME = bytes([40,80,120])*len(CODES)
 
@@ -53,4 +54,17 @@ assert away.plan({"idle_sec":299},10.) is None
 assert away.plan({"idle_sec":300},11.)[0] == .5 and away.plan({"idle_sec":302},20.)[0] == AWAY_LEVEL
 assert key(Overlay.paint(FRAME,away.plan({"idle_sec":310},21.)),"KeyA") == (2,4,6)
 assert away.plan({"idle_sec":0},21.2)[0] > .5 and away.plan({"idle_sec":0},22.) is None
-print("PASS: indicator settings, lock, layout and microphone keys, volume bar, load meter, away dimmer, untouched frames when off")
+# Fn hint: the scene sinks, bound keys turn amber, the key that calls the hint cyan; a second press puts it away.
+bound, callers = hint_keys({"62":{"kind":"media","usage":402}, "47":{"kind":"key","code":70},
+                            "61":{"kind":"key","code":0x68}, "60":{"kind":"key","code":0x68,"ctrl":True}, "143":{"kind":"disabled"}})
+assert sorted(bound) == sorted([CODES["KeyJ"],CODES["KeyP"],CODES["KeyG"]]) and callers == [CODES["KeyH"]]
+assert hint_keys({}) == ([],[]) and hint_keys(None) == ([],[])
+hint = Overlay()
+hint.show_hint(bound, callers, 100.)
+frame = Overlay.paint(FRAME,hint.plan({},101.))
+assert [key(frame,code) for code in ("KeyJ","KeyP","KeyH","KeyA")] == [AMBER,AMBER,CYAN,(2,5,7)]
+assert hint.plan({"idle_sec":9999},102.)[0] == 1.            # the away dimmer waits for the hint
+assert hint.plan({},100.+HINT_SECONDS) is None and hint.hint is None
+hint.show_hint(bound, callers, 200.); hint.show_hint(bound, callers, 201.)
+assert hint.plan({},201.1) is None
+print("PASS: Fn hint, indicator settings, lock, layout and microphone keys, volume bar, load meter, away dimmer, untouched frames when off")

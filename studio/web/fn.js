@@ -267,7 +267,8 @@
     reopen:["Вернуть вкладку",{kind:"key",code:23,ctrl:true,shift:true}],
     search:["Поиск Windows",{kind:"key",code:22,win:true}],
     desktop:["Показать рабочий стол",{kind:"key",code:7,win:true}],
-    lock:["Заблокировать ПК",{kind:"key",code:15,win:true}]
+    lock:["Заблокировать ПК",{kind:"key",code:15,win:true}],
+    hint:["Подсказка Fn",{kind:"key",code:104}]
   };
 
   function dialControls(settings) {

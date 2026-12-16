@@ -18,7 +18,7 @@ PACK_FORMAT = "kd98-studio.pack"
 LEGACY_FORMAT = "akko-studio.scene"
 LEGACY_PACK_FORMAT = "akko-studio.pack"
 VERSION = 3
-PRESET_VERSION = 10
+PRESET_VERSION = 11
 LEGACY_PRESET_IDS = {
     "contour", "tide", "copper", "signal", "laser", "redline", "arctic", "duet", "metronome",
     "wasd", "arrows", "rgbrows", "polar-radar", "plasma-window", "desk-scene", "bass-spectrum",
@@ -33,7 +33,7 @@ def library_from_profile(profile):
     version = profile.get("presetVersion")
     if version == PRESET_VERSION or type(version) is int and version > PRESET_VERSION:
         return scenes
-    if profile.get("presetVersion") in (5,6,7,8,9):
+    if profile.get("presetVersion") in (5,6,7,8,9,10):
         previous = {s["id"]: s for s in defaults(profile["presetVersion"])}
         current = library_from_profile(None)
         rules = profile.get("rules") if isinstance(profile.get("rules"), list) else []

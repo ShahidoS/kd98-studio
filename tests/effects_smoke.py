@@ -13,7 +13,7 @@ import time
 assert len(LIGHTS) == len(KEYS) == 98
 rgb_size = len(LIGHTS) * 3
 presets = {scene["id"]: scene for scene in defaults()}
-assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 24 + [90] * 5
+assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 29 + [90] * 5
 assert [scene["usbFps"] for scene in import_pack(export_pack(presets.values()))] == [
     scene["usbFps"] for scene in presets.values()
 ]
@@ -30,11 +30,11 @@ updated = library_from_profile({"presetVersion":5, "scenes":old_library[:-1]})
 assert updated[old_library[0]["id"]]["name"] == "Personal"
 assert updated[old_library[1]["id"]]["favorite"]
 assert old_library[-1]["id"] not in updated
-assert len(updated) == 28
+assert len(updated) == 33
 v6 = defaults(6)
 v6[4]["settings"]["brightness"] = .34
 v7 = library_from_profile({"presetVersion":6, "scenes":v6})
-assert len(v7) == 29 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
+assert len(v7) == 34 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
 assert not any("Новое" in s["tags"] for s in v7.values())
 # v7 to the current set. Edited, renamed and deleted presets stay as the user left them.
 old = defaults(7)
@@ -50,20 +50,25 @@ assert list(library_from_profile({"presetVersion":PRESET_VERSION, "scenes":list(
 # v8 to v9: nine look-alike presets are retired. An untouched copy goes; an edited, favourite or active one stays.
 from engine import RETIRED
 v8 = defaults(8)
-assert len(v8) == 37 and len(defaults()) == 29 and not {s["id"] for s in defaults()} & set(RETIRED)
+assert len(v8) == 37 and len(defaults()) == 34 and not {s["id"] for s in defaults()} & set(RETIRED)
 by_id = {s["id"]: s for s in v8}
 by_id["desk-linen"]["name"] = "Mine"
 by_id["arena-mint"]["favorite"] = True
 kept = library_from_profile({"presetVersion":8, "active":"quiet-night", "scenes":[*v8, existing]})
 assert set(RETIRED) & set(kept) == {"desk-linen", "arena-mint", "quiet-night"} and "personal" in kept
-assert len(kept) == 29 + 3 + 1 and kept["desk-linen"]["name"] == "Mine"
+assert len(kept) == 34 + 3 + 1 and kept["desk-linen"]["name"] == "Mine"
 assert "Новое" not in kept["quiet-night"]["tags"]
 # A retired preset that an automation rule points at stays, or the rule list could no longer be saved.
 ruled = library_from_profile({"presetVersion":8, "rules":[{"scene":"spreadsheet"}, "junk"], "scenes":defaults(8)})
 assert set(RETIRED) & set(ruled) == {"spreadsheet"}
 # v9 to v10: the game HUD is added and nothing else moves.
 v10 = library_from_profile({"presetVersion":9, "scenes":defaults(9)[1:]})
-assert len(defaults(9)) == 28 and list(v10)[-1] == "game-hud" and len(v10) == 28
+assert len(defaults(9)) == 28 and "game-hud" in v10 and len(v10) == 33 and len(defaults(10)) == 29
+# v10 to v11: five still scenes are added, nothing else changes. They have no motion and no reaction at all.
+v11 = library_from_profile({"presetVersion":10, "active":"game-hud", "scenes":defaults(10)})
+calm = [s for s in v11.values() if "Спокойные" in s["tags"]]
+assert list(v11)[:29] == [s["id"] for s in defaults(10)] and len(calm) == 5
+assert all(layer["kind"] == "solid" for s in calm for layer in s["layers"]) and all(s["settings"]["brightness"] <= .45 for s in calm)
 assert [l["kind"] for l in v10["game-hud"]["layers"]] == ["gradient_shift","solid","solid","game_state","reactive_fade"]
 # A profile written by a newer Studio is taken as it is.
 assert library_from_profile({"presetVersion":PRESET_VERSION + 1, "scenes":[existing]}) == {"personal": existing}
@@ -73,7 +78,8 @@ for preset_id, scene in presets.items():
     frames = [
         device_frame(renderer.render(index * 1000 / fps, (), index / fps)) for index in range(fps)
     ]
-    assert len(set(frames)) == fps, preset_id
+    # A still scene sends one and the same frame; every other preset moves on each of them.
+    assert len(set(frames)) == (1 if "Спокойные" in scene["tags"] else fps), preset_id
 assert len(CATALOG)==93
 assert len(parse_scene(template())["layers"])==6
 old_scene = {"format": LEGACY_FORMAT, "version": 3, "layers": [

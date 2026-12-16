@@ -117,7 +117,7 @@ RETIRED = ("desk-linen", "arena-mint", "violet-mist", "deep-current", "after-hou
            "browser-tabs", "spreadsheet", "focus-breath", "quiet-night")
 
 
-def defaults(version=10):
+def defaults(version=11):
     def layer(key, kind, name, **params):
         return {"id": key, "kind": kind, "name": name, "color_space": "rgb", **params}
 
@@ -392,7 +392,52 @@ def defaults(version=10):
         layer("hud", "game_state", "Здоровье, броня, патроны, бомба", color="#FF2A1F", color2="#35D07F"),
         layer("tap", "reactive_fade", "След нажатия", color="#FFFFFF", color2="#5B7CFF", life=420), brightness=.7)
     hud["tags"] = ["Игры", "60 FPS"]
-    return [normalize(s) for s in current + [hud]]
+    if version == 10:
+        return [normalize(s) for s in current + [hud]]
+    # Still light that carries information: nothing moves, nothing reacts, colours are muted.
+    def still(key, name, *layers, brightness=.45):
+        scene = preset(key, name, 60, 4000, *layers, brightness=brightness)
+        scene["tags"] = ["Спокойные", "60 FPS"]
+        return scene
+    calm = [
+        still("calm-zones", "Зоны клавиатуры",
+            layer("base", "solid", "Буквы", color="#1E242C"),
+            layer("frow", "solid", "Ряд F", scope="pick", targets=["f_row"], color="#2B6A86"),
+            layer("digits", "solid", "Цифры", scope="pick", targets=["numbers"], color="#5C6B7A"),
+            layer("pad", "solid", "Цифровой блок", scope="pick", targets=["numpad"], color="#4A4E8C"),
+            layer("mods", "solid", "Модификаторы", scope="pick", targets=["modifiers"], color="#7A4A26"),
+            accent("Стрелки и навигация", "#3C7D5C", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+                   "Delete", "Insert", "PageUp", "PageDown"),
+            accent("Ввод и отмена", "#B38A3A", "Enter", "NumpadEnter", "Backspace", "Escape", "Space")),
+        still("calm-touch-typing", "Слепая печать · зоны пальцев",
+            layer("base", "solid", "Остальные клавиши", color="#12161B"),
+            accent("Левый мизинец", "#8A4A6A", "Backquote", "Digit1", "Tab", "KeyQ", "CapsLock", "KeyA", "ShiftLeft", "KeyZ"),
+            accent("Левый безымянный", "#8A6A32", "Digit2", "KeyW", "KeyS", "KeyX"),
+            accent("Левый средний", "#4F7F3A", "Digit3", "KeyE", "KeyD", "KeyC"),
+            accent("Левый указательный", "#2F7A7A", "Digit4", "Digit5", "KeyR", "KeyT", "KeyG", "KeyV", "KeyB"),
+            accent("Правый указательный", "#2F5F9A", "Digit6", "Digit7", "KeyY", "KeyU", "KeyH", "KeyN", "KeyM"),
+            accent("Правый средний", "#4F7F3A", "Digit8", "KeyI", "KeyK", "Comma"),
+            accent("Правый безымянный", "#8A6A32", "Digit9", "KeyO", "KeyL", "Period"),
+            accent("Правый мизинец", "#8A4A6A", "Digit0", "Minus", "Equal", "Backspace", "KeyP", "BracketLeft",
+                   "BracketRight", "Backslash", "Semicolon", "Quote", "Enter", "Slash", "ShiftRight"),
+            accent("Опорные клавиши", "#E8ECF0", "KeyF", "KeyJ"),
+            accent("Большие пальцы", "#5C6B7A", "Space")),
+        still("calm-shortcuts", "Горячие клавиши · Ctrl",
+            layer("base", "solid", "Фон", color="#12161B"),
+            accent("Ctrl", "#C98A2B", "ControlLeft", "ControlRight"),
+            accent("Копировать, вырезать, вставить", "#3FA36B", "KeyC", "KeyX", "KeyV"),
+            accent("Отменить, повторить", "#B5483F", "KeyZ", "KeyY"),
+            accent("Сохранить", "#3F7FD0", "KeyS"),
+            accent("Найти", "#8E6BC9", "KeyF"),
+            accent("Всё, новая вкладка, закрыть", "#5E6A75", "KeyA", "KeyT", "KeyW")),
+        still("calm-night", "Ночной минимум",
+            layer("base", "solid", "Едва заметный янтарь", color="#1F0F04"),
+            accent("Ориентиры", "#9A5A1E", "KeyF", "KeyJ", "Enter", "Escape", "Backspace", "Space", "Numpad5"),
+            brightness=.2),
+        still("calm-paper", "Ровный тёплый свет",
+            layer("base", "solid", "Тёплый белый", color="#FFD2A0"), brightness=.3),
+    ]
+    return [normalize(s) for s in current + [hud] + calm]
 
 
 @dataclass(frozen=True)

@@ -475,5 +475,38 @@ with patch("studio_dial.c.WinDLL", create=True):
     assert dial.user.SendInput.call_args.args[1][0].mouse.flags == 0x1000
     dial.stop()
 
+# A wheel that cannot be pressed: Ctrl and a turn choose what the wheel on its own does.
+with patch("studio_dial.c.WinDLL", create=True):
+    shown = []
+    dial = dial_for({"Wheel":"menu", "Ctrl":"pick", "menu":["volume","light","zoom"]})
+    dial.notify = lambda text, level=None: shown.append(text)
+    dial.send_keys = Mock(); dial.tick()
+    assert dial.current("Wheel") == "volume"
+    dial.modifier("ControlLeft",True)
+    click(dial,UP,1)
+    assert dial.current("Wheel") == "light" and shown[-1] == "Колесо · Яркость RGB" and not dial.send_keys.called
+    click(dial,MUTE,0)                                       # a press does nothing here
+    assert dial.current("Wheel") == "light"
+    click(dial,UP,1); assert dial.current("Wheel") == "zoom"
+    click(dial,UP,1); assert dial.current("Wheel") == "volume"
+    click(dial,DOWN,-1); assert dial.current("Wheel") == "zoom" and shown[-1] == "Колесо · Масштаб"
+    dial.modifier("ControlLeft",False)
+    assert dial.armed == "Wheel" and len(dial.reserved) == 3   # the wheel alone now owns all three keys
+    click(dial,UP,1)
+    assert dial.send_keys.call_args.kwargs == {"wheel":1}      # and zooms
+    dial.used -= studio_dial.MENU_IDLE + 1; dial.tick()
+    assert dial.current("Wheel") == "volume"                   # left alone, it is volume again
+    dial.stop()
+    dial = dial_for({"Ctrl":"pick"})                           # nothing to choose from: say so, change nothing
+    dial.modifier("ControlLeft",True); click(dial,UP,1)
+    assert "Меню функций" in dial.error and dial.menu == {}
+    dial.stop()
+    for bad in ({"Wheel":"pick"}, {"Tab":"pick"}):
+        try:
+            dial_for(bad)
+            raise AssertionError(f"{bad} must be refused")
+        except ValueError:
+            pass
+
 print("PASS: zoom, sideways scroll, seek, undo, desktops, menu list; wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
       "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

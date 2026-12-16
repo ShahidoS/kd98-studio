@@ -6,7 +6,7 @@ import time
 # RegisterHotKey modifier. Tab reserves the bare volume keys while it is held.
 # "Wheel" is the wheel on its own: the bare keys stay reserved while no modifier is held.
 MODS = {"Wheel":0, "Shift":4, "Ctrl":2, "Alt":1, "Tab":0}
-MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs", "zoom", "hscroll", "seek", "undo", "desktops")
+MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs", "zoom", "hscroll", "seek", "undo", "desktops", "pick")
 # "menu" keeps several functions on one modifier: a turn runs the current one,
 # a press of the wheel moves to the next and the on-screen hint names it.
 MENU = ("volume", "light", "scenes", "tabs", "music", "zoom", "hscroll", "seek", "undo", "desktops")
@@ -21,8 +21,9 @@ LABELS = {"Wheel":"Колесо"}
 # with Ctrl held a Tab makes Ctrl+Tab, with Tab held Studio sends Ctrl+PageDown/PageUp.
 # A mode that sends keys is offered only where the held key does not change its meaning:
 # with Ctrl a wheel step already zooms and Z or Y completes undo and redo, with Shift a wheel step scrolls sideways.
-BASIC = MODES[:6]
-ALLOWED = {"Tab":("off", "tabs"), "Wheel":MODES, "Ctrl":(*BASIC, "tabs", "zoom", "undo"),
+# "pick" is for a wheel that cannot be pressed: the modifier and a turn choose the function of the wheel on its own.
+BASIC = (*MODES[:6], "pick")
+ALLOWED = {"Tab":("off", "tabs"), "Wheel":MODES[:-1], "Ctrl":(*BASIC, "tabs", "zoom", "undo"),
            "Shift":(*BASIC, "hscroll"), "Alt":BASIC}
 VK_TAB, VK_SHIFT, VK_CONTROL, VK_PRIOR, VK_NEXT = 0x09, 0x10, 0x11, 0x21, 0x22
 VK_SPACE, VK_LEFT, VK_RIGHT, VK_0, VK_Y, VK_Z, VK_LWIN = 0x20, 0x25, 0x27, 0x30, 0x59, 0x5A, 0x5B
@@ -237,6 +238,19 @@ class StudioDial:
         now = time.monotonic()
         if name == "Wheel":
             self.used = now
+        if mode == "pick":
+            if not direction or now-self.pressed < .15:
+                return
+            self.pressed = self.used = now
+            if self.settings.get("Wheel") != "menu":
+                self.error = "Выбор функции работает, когда для колеса без клавиш включено «Меню функций»."
+                return
+            items = self.menu_items("Wheel")
+            self.menu["Wheel"] = (self.menu.get("Wheel", 0) % len(items) + direction) % len(items)
+            text = "Колесо · " + MENU_NAMES[items[self.menu["Wheel"]]]
+            self.last, self.error = LABELS.get(name, name) + " · " + text, ""
+            self.notify(text, None)
+            return
         if mode == "menu":
             items = self.menu_items(name)
             if not direction:

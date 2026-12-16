@@ -88,7 +88,7 @@ async function setupAndFn({cdp,evaluate,click,state}) {
 
   // Wheel: nothing is on until the user applies it, and music is never preselected.
   assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","off","off","off","off"]);
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[12,8,10,7,2]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[13,9,11,8,2]);
   assert.match(await text("#dial-status"),/отключены/);
   await fits("#setup",["#dial-save","#dial-off","#dial-default","#setup-next","#setup-back"]);
   await click("#dial-default");

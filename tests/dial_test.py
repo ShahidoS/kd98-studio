@@ -508,5 +508,39 @@ with patch("studio_dial.c.WinDLL", create=True):
         except ValueError:
             pass
 
+# TV volume through Flingport: a local request per click, never a key press and never the PC volume.
+import flingport
+class Bridge:
+    def __init__(self, state, port=47615):
+        self.state, self.port, self.calls = state, port, []
+    def __call__(self, port, path, body=None, timeout=.8):
+        if port != self.port:
+            raise OSError("closed")
+        self.calls.append((path, body))
+        return dict(self.state) if path == "/v1/status" else {"ok":True}
+with patch("studio_dial.c.WinDLL", create=True):
+    bridge = Bridge({"app":"fling", "device":{"name":"TV"}, "volume":50, "cast_volume":True})
+    dial = fresh({"Wheel":"tv"})
+    dial.tv = flingport.TvVolume(bridge)
+    shown = []
+    dial.notify = lambda text, level=None: shown.append((text, level))
+    turn(dial, (UP,1), (UP,1), (DOWN,-1), (MUTE,0))
+    assert bridge.calls == [("/v1/status",None), ("/v1/action",{"action":"volume","level":54}), ("/v1/action",{"action":"volume","level":58}),
+                            ("/v1/action",{"action":"volume","level":54}), ("/v1/action",{"action":"play_pause"})], bridge.calls
+    assert shown[:3] == [("ТВ · громкость 54%",.54), ("ТВ · громкость 58%",.58), ("ТВ · громкость 54%",.54)] and not sent(dial)
+    assert dial.last == "Колесо · ТВ · пуск / пауза" and dial.tv.port == 47615
+    tv = flingport.TvVolume(Bridge({"app":"fling", "device":{"name":"TV"}, "volume":98, "cast_volume":True}))
+    assert [tv.turn(1)[0] for _ in range(2)] == ["ТВ · громкость 100%"]*2                 # stays inside 0…100
+    paired = Bridge({"app":"fling", "device":{"name":"TV"}, "volume":None, "cast_volume":False})
+    tv = flingport.TvVolume(paired)
+    assert tv.turn(-1) == ("ТВ · тише", None) and paired.calls[-1] == ("/v1/action",{"action":"key","key":"vol_down"})
+    for state, message in (({"app":"other"}, "не отвечает"), ({"app":"fling", "device":None}, "не выбран")):
+        dial = fresh({"Wheel":"tv"})
+        dial.tv = flingport.TvVolume(Bridge(state))
+        turn(dial, (UP,1))
+        assert message in dial.error and all(path == "/v1/status" for path, _ in dial.tv.request.calls), dial.error
+    dial = fresh({"Alt":"tv", "Wheel":"menu", "menu":["volume","tv"]})
+    assert dial.export()["menu"] == ["volume","tv"]
+
 print("PASS: zoom, sideways scroll, seek, undo, desktops, menu list; wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
       "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

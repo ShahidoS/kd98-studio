@@ -12,7 +12,7 @@ STUDIO = (
     "README.md", "Правила эффектов.md", "Start KD98 Studio.cmd",
     "audio.py", "catalog.py", "compositor.py", "desktop.py", "device.py", "device_layout.json",
     "effect_schema.py", "effects.py", "engine.py", "frames.py", "geometry.py",
-    "inputs.py", "keymap.py", "keys.py", "osd.py", "overlay.py", "output.py", "rawinput.py", "scene_format.py", "studio.py",
+    "flingport.py", "inputs.py", "keymap.py", "keys.py", "osd.py", "overlay.py", "output.py", "rawinput.py", "scene_format.py", "studio.py",
     "studio_dial.py", "tray.py",
     "web/kd98-studio.ico", "web/editor.js", "web/fn.js", "web/index.html", "web/logo.svg",
     "web/pro.js", "web/shader-worker.js", "web/style.css",

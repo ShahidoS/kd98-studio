@@ -3,17 +3,19 @@ import ctypes as c
 from ctypes import wintypes as w
 import time
 
+from flingport import TvVolume
+
 # RegisterHotKey modifier. Tab reserves the bare volume keys while it is held.
 # "Wheel" is the wheel on its own: the bare keys stay reserved while no modifier is held.
 MODS = {"Wheel":0, "Shift":4, "Ctrl":2, "Alt":1, "Tab":0}
-MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs", "zoom", "hscroll", "seek", "undo", "desktops", "pick")
+MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs", "zoom", "hscroll", "seek", "undo", "desktops", "tv", "pick")
 # "menu" keeps several functions on one modifier: a turn runs the current one,
 # a press of the wheel moves to the next and the on-screen hint names it.
-MENU = ("volume", "light", "scenes", "tabs", "music", "zoom", "hscroll", "seek", "undo", "desktops")
+MENU = ("volume", "light", "scenes", "tabs", "music", "zoom", "hscroll", "seek", "undo", "desktops", "tv")
 MENU_DEFAULT = MENU[:5]
 MENU_NAMES = {"volume":"Громкость", "light":"Яркость RGB", "scenes":"Сцены", "tabs":"Вкладки", "music":"Музыка",
               "zoom":"Масштаб", "hscroll":"Прокрутка вбок", "seek":"Перемотка", "undo":"Отмена и повтор",
-              "desktops":"Рабочие столы"}
+              "desktops":"Рабочие столы", "tv":"Громкость ТВ"}
 # Modes that send keys or wheel steps to the active window. They run on the message thread.
 SENDING = ("music", "tabs", "zoom", "hscroll", "seek", "undo", "desktops")
 LABELS = {"Wheel":"Колесо"}
@@ -22,7 +24,8 @@ LABELS = {"Wheel":"Колесо"}
 # A mode that sends keys is offered only where the held key does not change its meaning:
 # with Ctrl a wheel step already zooms and Z or Y completes undo and redo, with Shift a wheel step scrolls sideways.
 # "pick" is for a wheel that cannot be pressed: the modifier and a turn choose the function of the wheel on its own.
-BASIC = (*MODES[:6], "pick")
+# "tv" talks to Flingport on this computer and sends nothing to the active window, so any modifier may hold it.
+BASIC = (*MODES[:6], "tv", "pick")
 ALLOWED = {"Tab":("off", "tabs"), "Wheel":MODES[:-1], "Ctrl":(*BASIC, "tabs", "zoom", "undo"),
            "Shift":(*BASIC, "hscroll"), "Alt":BASIC}
 VK_TAB, VK_SHIFT, VK_CONTROL, VK_PRIOR, VK_NEXT = 0x09, 0x10, 0x11, 0x21, 0x22
@@ -78,6 +81,7 @@ class StudioDial:
         self.menu = {}
         self.enabled = MENU_DEFAULT   # the functions offered by the menu mode
         self.connected = lambda: True  # set by the application: is a KD98 plugged in
+        self.tv = TvVolume()
 
     def menu_items(self, name):
         # Plain volume is a menu entry only for the wheel on its own: with a
@@ -266,7 +270,7 @@ class StudioDial:
             mode = items[self.menu.get(name, 0) % len(items)]
             if mode == "volume":
                 return
-        limit = (.30 if mode in ("music","scenes","desktops") or direction == 0 else .1 if mode in ("seek","undo")
+        limit = (.30 if mode in ("music","scenes","desktops") or direction == 0 else .1 if mode in ("seek","undo","tv")
                  else .06 if mode == "tabs" else .035)
         if now - (self.previous if direction else self.pressed) < limit:
             return
@@ -283,9 +287,11 @@ class StudioDial:
     def run(self, name, mode, direction, window):
         try:
             text = self.apply(mode, direction, window)
+            level = None
+            if mode == "tv":
+                text, level = text
             self.last = LABELS.get(name, name) + " · " + text
             self.error = ""
-            level = None
             if mode == "light":
                 level = 0 if self.studio.dim else self.studio.zone_level["keys"]
             self.notify(text, level)
@@ -344,6 +350,8 @@ class StudioDial:
             else:
                 self.send_keys([VK_CONTROL, VK_NEXT if direction > 0 else VK_PRIOR])
             return "Следующая вкладка" if direction > 0 else "Предыдущая вкладка"
+        if mode == "tv":
+            return self.tv.turn(direction)
         if mode == "music":
             # Use WM_APPCOMMAND once per physical click, never simulate key presses.
             command = {-1:12, 0:14, 1:11}[direction]

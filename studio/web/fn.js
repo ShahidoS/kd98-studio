@@ -262,14 +262,15 @@
     seek:["Перемотка","Стрелки влево / вправо в активном окне: видео, плеер   ·   Нажатие — пробел, пуск / пауза"],
     undo:["Отмена и повтор","Назад — отменить (Ctrl+Z), вперёд — повторить (Ctrl+Y)"],
     desktops:["Рабочие столы","Предыдущий / следующий рабочий стол Windows   ·   Нажатие — все окна"],
+    tv:["Громкость ТВ (Flingport)","Тише / громче на телевизоре через запущенный Flingport   ·   Нажатие — пуск / пауза"],
     pick:["Выбор функции колеса","Для колеса, которое не нажимается: держи клавишу и крути — выбираешь функцию, отпусти — колесо без клавиш выполняет её"]
   };
   // Mirrors ALLOWED in studio_dial.py: a mode that sends keys is offered only where the held key does not change its meaning.
-  const basic = ["off","light","music","timeline","scenes","menu","pick"];
+  const basic = ["off","light","music","timeline","scenes","menu","tv","pick"];
   const rows = {Wheel:Object.keys(modes).filter(mode => mode !== "pick"), Ctrl:[...basic,"tabs","zoom","undo"], Shift:[...basic,"hscroll"], Alt:basic, Tab:["off","tabs"]};
   const allowed = name => rows[name];
   const menuNames = {volume:"Громкость",light:"Яркость RGB",scenes:"Сцены",tabs:"Вкладки",music:"Музыка",zoom:"Масштаб",
-    hscroll:"Прокрутка вбок",seek:"Перемотка",undo:"Отмена и повтор",desktops:"Рабочие столы"};
+    hscroll:"Прокрутка вбок",seek:"Перемотка",undo:"Отмена и повтор",desktops:"Рабочие столы",tv:"Громкость ТВ"};
   const menuDefault = ["volume","light","scenes","tabs","music"];
   const presets = {
     print:["Print Screen",{kind:"key",code:70}],

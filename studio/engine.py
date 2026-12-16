@@ -111,7 +111,13 @@ def normalize(scene):
     return result
 
 
-def defaults(version=8):
+# Presets of earlier sets that looked and worked like their neighbours. They are
+# left out of the current set and an unedited copy is removed on migration.
+RETIRED = ("desk-linen", "arena-mint", "violet-mist", "deep-current", "after-hours",
+           "browser-tabs", "spreadsheet", "focus-breath", "quiet-night")
+
+
+def defaults(version=9):
     def layer(key, kind, name, **params):
         return {"id": key, "kind": kind, "name": name, "color_space": "rgb", **params}
 
@@ -370,7 +376,12 @@ def defaults(version=8):
     ]
     for tag, scene in latest:
         scene["tags"] = [tag, "Новое", "60 FPS"]
-    return [normalize(s) for s in scenes + fresh + extra + [item for _, item in latest]]
+    latest = [item for _, item in latest]
+    if version == 8:
+        return [normalize(s) for s in scenes + fresh + extra + latest]
+    for scene in latest:
+        scene["tags"].remove("Новое")
+    return [normalize(s) for s in scenes + fresh + extra + latest if s["id"] not in RETIRED]
 
 
 @dataclass(frozen=True)

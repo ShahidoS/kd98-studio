@@ -13,7 +13,7 @@ import time
 assert len(LIGHTS) == len(KEYS) == 98
 rgb_size = len(LIGHTS) * 3
 presets = {scene["id"]: scene for scene in defaults()}
-assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 32 + [90] * 5
+assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 23 + [90] * 5
 assert [scene["usbFps"] for scene in import_pack(export_pack(presets.values()))] == [
     scene["usbFps"] for scene in presets.values()
 ]
@@ -30,24 +30,33 @@ updated = library_from_profile({"presetVersion":5, "scenes":old_library[:-1]})
 assert updated[old_library[0]["id"]]["name"] == "Personal"
 assert updated[old_library[1]["id"]]["favorite"]
 assert old_library[-1]["id"] not in updated
-assert len(updated) == 36
+assert len(updated) == 27
 v6 = defaults(6)
 v6[4]["settings"]["brightness"] = .34
 v7 = library_from_profile({"presetVersion":6, "scenes":v6})
-assert len(v7) == 37 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
-assert sum("Новое" in s["tags"] for s in v7.values()) == 6
-# v7 to v8: six scenes are added. Edited, renamed and deleted presets stay as the user left them.
+assert len(v7) == 28 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
+assert not any("Новое" in s["tags"] for s in v7.values())
+# v7 to the current set. Edited, renamed and deleted presets stay as the user left them.
 old = defaults(7)
 assert len(old) == 31 and sum("Новое" in s["tags"] for s in old) == 10
 old[2]["layers"] = old[2]["layers"][:1]
 old[3]["favorite"] = True
 removed = old.pop()["id"]
-v8 = library_from_profile({"presetVersion":7, "scenes":old})
-assert len(v8) == 36 and removed not in v8 and v8[old[2]["id"]]["layers"] == old[2]["layers"]
-assert v8[old[3]["id"]]["favorite"] and "Новое" not in v8[old[5]["id"]]["tags"]
-assert {key for key, s in v8.items() if "Новое" in s["tags"]} == {
-    "browser-tabs", "spreadsheet", "focus-breath", "shooter-loadout", "survival-hotbar", "quiet-night"}
-assert list(library_from_profile({"presetVersion":8, "scenes":list(v8.values())})) == list(v8)
+v9 = library_from_profile({"presetVersion":7, "scenes":old})
+assert removed not in v9 and v9[old[2]["id"]]["layers"] == old[2]["layers"]
+assert v9[old[3]["id"]]["favorite"] and "Новое" not in v9[old[5]["id"]]["tags"]
+assert {"shooter-loadout", "survival-hotbar"} <= set(v9) and not set(v9) & {"browser-tabs", "quiet-night"}
+assert list(library_from_profile({"presetVersion":PRESET_VERSION, "scenes":list(v9.values())})) == list(v9)
+# v8 to v9: nine look-alike presets are retired. An untouched copy goes; an edited, favourite or active one stays.
+from engine import RETIRED
+v8 = defaults(8)
+assert len(v8) == 37 and len(defaults()) == 28 and not {s["id"] for s in defaults()} & set(RETIRED)
+by_id = {s["id"]: s for s in v8}
+by_id["desk-linen"]["name"] = "Mine"
+by_id["arena-mint"]["favorite"] = True
+kept = library_from_profile({"presetVersion":8, "active":"quiet-night", "scenes":[*v8, existing]})
+assert set(RETIRED) & set(kept) == {"desk-linen", "arena-mint", "quiet-night"} and "personal" in kept
+assert len(kept) == 28 + 3 + 1 and kept["desk-linen"]["name"] == "Mine"
 for preset_id, scene in presets.items():
     fps = scene["usbFps"]
     renderer = Renderer(scene)

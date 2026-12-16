@@ -234,7 +234,7 @@
     const empty = !Object.keys(bindings).length;
     if (!confirm("Перезаписать весь слой " + layer + " на KD98?\n" + summary(bindings, layer) +
       "\nНазначения вне списка будут сброшены. Прежний слой с клавиатуры не читается, его копии нет." +
-      "\nАктивный RGB возобновится после записи. Запись экспериментальная.")) return false;
+      "\nЗапись занимает около десяти секунд: клавиатуре нужна пауза после потока RGB. Подсветка вернётся сама.")) return false;
     // Proven on a KD98: plain keys and launcher keys in slots below 64. One entry outside that
     // (Fn + L -> Win + E, slot 64) switched the whole layer off, and the cause is not known.
     const unproven = Object.entries(bindings).some(([slot, a]) => Number(slot) >= 64 ||

@@ -41,6 +41,9 @@ from keymap import KeymapStore, WriteError, probe_device, write_layer, revision
 
 
 HID_RELEASE_TIMEOUT = 3
+# Seconds of silence the KD98 needs after the last RGB frame before it takes a key-map table.
+# A table sent sooner is acknowledged, arrives damaged (the commit checksum shows it) and switches the layer off.
+STREAM_SETTLE = 5
 RESUME_DELAY = .4  # between an accepted layer write and the first RGB frame  # seconds for the RGB stream to send its last frame and close the HID
 
 
@@ -406,6 +409,8 @@ class Studio:
                 raise WriteError("connect", "RGB ещё занимает HID. На клавиатуру ничего не отправлено. "
                                             "Повтори запись позже.")
             try:
+                if STREAM_SETTLE and self.output.sent:
+                    time.sleep(max(0., STREAM_SETTLE - (time.monotonic() - self.output.sent[-1][0])))
                 result = write_layer(layer, bindings)
             finally:
                 self.output.bus_guard.release()

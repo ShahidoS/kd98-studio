@@ -300,6 +300,14 @@ with tempfile.TemporaryDirectory() as folder:
         assert result["written"] and result["rgbResumed"] is False and "фоновый ввод" in result["rgbError"]
         app.raw.start.side_effect = None
 
+        # A table sent right after an RGB frame arrives damaged: the write waits out the rest of the pause.
+        import time as _time
+        app.output.sent.append((_time.monotonic() - 1.5, 1, 512))
+        with patch("studio.time.sleep") as nap:
+            assert request(app, **confirmed(app))["written"]
+        assert any(3 < call.args[0] <= 3.5 for call in nap.call_args_list), nap.call_args_list
+        app.output.sent.clear()
+
         # The stream still owns the HID: refuse instead of writing over it.
         count = len(log)
         app.output.bus_guard.acquire()

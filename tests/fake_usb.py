@@ -61,6 +61,7 @@ class FakeInput:
 for module in (device, keymap, output, rawinput):
     module.WindowsUsb = FakeUsb
 studio.KeyboardInput = FakeInput
+studio.STREAM_SETTLE = .2  # the simulated keyboard needs no rest after the stream
 output.UsbOutput.__init__.__defaults__ = (FakeUsb,)  # the default was bound to the real class
 
 if __name__ == "__main__":

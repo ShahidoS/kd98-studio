@@ -232,8 +232,10 @@
     light:["Яркость RGB","Темнее / ярче   ·   Нажатие — выключить или вернуть свет"],
     music:["Музыка","Предыдущий / следующий трек   ·   Нажатие — пауза"],
     scenes:["Сменить сцену","Листать избранное (от двух сцен) или все   ·   Нажатие — пауза"],
-    timeline:["Позиция в сцене","Назад / вперёд на 0,25 с   ·   Нажатие — пауза"]
+    timeline:["Позиция в сцене","Назад / вперёд на 0,25 с   ·   Нажатие — пауза"],
+    tabs:["Вкладки","Предыдущая / следующая вкладка в активном окне"]
   };
+  const allowed = name => name === "Tab" ? ["off","tabs"] : Object.keys(modes).filter(mode => mode !== "tabs" || name === "Ctrl");
   const presets = {
     print:["Print Screen",{kind:"key",code:70}],
     calc:["Калькулятор",{kind:"media",usage:402}],
@@ -253,13 +255,13 @@
     const fields = {};
     const panel = $("setup-dial");
     panel.replaceChildren();
-    for (const name of ["Shift","Ctrl","Alt"]) {
+    for (const name of ["Shift","Ctrl","Alt","Tab"]) {
       const row = document.createElement("label");
       const key = document.createElement("kbd");
       key.textContent = name + " + колесо";
       const field = fields[name] = document.createElement("select");
       const hint = document.createElement("small");
-      for (const [value,[title]] of Object.entries(modes)) field.add(new Option(title,value));
+      for (const value of allowed(name)) field.add(new Option(modes[value][0],value));
       field.onchange = () => {
         hint.textContent = modes[field.value][1];
         hint.hidden = !hint.textContent;

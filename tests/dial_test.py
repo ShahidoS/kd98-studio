@@ -238,5 +238,43 @@ with patch("studio_dial.c.WinDLL", create=True):
     click(dial,MUTE,0); assert app.playing
     dial.stop()
     assert not dial.user.DefWindowProcW.called and not dial.reserved
+
+    # Tabs: only for Ctrl and Tab, one key batch per click, nothing on a wheel press.
+    for bad in ({"Shift":"tabs"}, {"Alt":"tabs"}, {"Tab":"light"}, {"Tab":"music"}):
+        try:
+            dial.configure(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+    dial.configure({"Tab":"tabs","Ctrl":"tabs"})
+    dial.send_keys = Mock()
+    dial.user.RegisterHotKey.reset_mock()
+    click(dial,UP,1)
+    assert not dial.send_keys.called                        # no key held: plain volume
+    dial.modifier("Tab",True)
+    assert [call.args[1:] for call in dial.user.RegisterHotKey.call_args_list] == [(1,0,0xAE),(2,0,0xAD),(3,0,0xAF)]
+    click(dial,UP,1); click(dial,DOWN,-1,"windows"); click(dial,MUTE,0)
+    assert [call.args[0] for call in dial.send_keys.call_args_list] == [[0x11,0x22],[0x11,0x21]]
+    assert dial.last == "Tab · Вкладки"
+    dial.hotkey(1,3); dial.hotkey(1,3)                      # volume key of another keyboard while Tab is held
+    assert dial.send_keys.call_count == 2
+    dial.modifier("ShiftLeft",True)                          # Shift+Tab is ordinary typing, not a wheel mode
+    assert not dial.reserved
+    dial.modifier("ShiftLeft",False); dial.modifier("Tab",False)
+    assert not dial.reserved and not dial.pending
+    dial.modifier("ControlLeft",True)
+    click(dial,UP,1); click(dial,DOWN,-1)
+    assert [call.args[0] for call in dial.send_keys.call_args_list[2:]] == [[0x09],[0x10,0x09]]
+    dial.send_keys.side_effect = OSError("Windows не приняла переключение вкладки.")
+    click(dial,UP,1)
+    assert "не приняла" in dial.error
+    dial.stop()
+    del dial.send_keys                                       # the real batch: press in order, release in reverse
+    dial.user.SendInput.return_value = 4
+    dial.armed = "Tab"
+    assert dial.apply("tabs",1,1) == "Следующая вкладка"
+    count, batch, size = dial.user.SendInput.call_args.args
+    assert (count, size) == (4, 40) and [(e.key.vk, e.key.flags) for e in batch] == [(0x11,0),(0x22,1),(0x22,3),(0x11,2)]
+    dial.armed = None
 print("PASS: wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
       "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

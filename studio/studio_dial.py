@@ -3,12 +3,27 @@ import ctypes as c
 from ctypes import wintypes as w
 import time
 
-MODS = {"Shift":4, "Ctrl":2, "Alt":1}
-MODES = ("off", "light", "music", "timeline", "scenes")
+MODS = {"Shift":4, "Ctrl":2, "Alt":1, "Tab":0}  # RegisterHotKey modifier. Tab reserves the bare volume keys.
+MODES = ("off", "light", "music", "timeline", "scenes", "tabs")
+# Tab switching sends keys, so it is offered only where the result is predictable:
+# with Ctrl held a Tab makes Ctrl+Tab, with Tab held Studio sends Ctrl+PageDown/PageUp.
+ALLOWED = {"Tab":("off", "tabs"), "Ctrl":MODES, "Shift":MODES[:-1], "Alt":MODES[:-1]}
+VK_TAB, VK_SHIFT, VK_CONTROL, VK_PRIOR, VK_NEXT = 0x09, 0x10, 0x11, 0x21, 0x22
 VOLUME = {0xEA:-1, 0xE2:0, 0xE9:1}
-MOD_VK = {"Shift":0x10, "Ctrl":0x11, "Alt":0x12}
+MOD_VK = {"Shift":0x10, "Ctrl":0x11, "Alt":0x12, "Tab":0x09}
 PAIR_WINDOW = .10  # Raw Input and WM_HOTKEY for one physical click arrive within this time.
-MOD_KEYS = {"ShiftLeft":"Shift", "ShiftRight":"Shift", "ControlLeft":"Ctrl", "ControlRight":"Ctrl", "AltLeft":"Alt", "AltRight":"Alt"}
+MOD_KEYS = {"ShiftLeft":"Shift", "ShiftRight":"Shift", "ControlLeft":"Ctrl", "ControlRight":"Ctrl", "AltLeft":"Alt", "AltRight":"Alt", "Tab":"Tab"}
+
+
+class KeyInput(c.Structure):
+    _fields_ = [("vk",w.WORD), ("scan",w.WORD), ("flags",w.DWORD), ("time",w.DWORD), ("extra",c.c_size_t)]
+
+
+class Input(c.Structure):
+    class Data(c.Union):
+        _fields_ = [("key",KeyInput), ("size",c.c_byte * 32)]
+    _anonymous_ = ("data",)
+    _fields_ = [("kind",w.DWORD), ("data",Data)]
 
 
 class StudioDial:
@@ -61,8 +76,10 @@ class StudioDial:
 
     def configure(self, settings):
         if not isinstance(settings, dict) or set(settings) - MODS.keys() or any(
-                mode not in MODES for mode in settings.values()):
+                not isinstance(mode, str) or mode not in MODES for mode in settings.values()):
             raise ValueError("Неизвестный режим колеса.")
+        if any(mode not in ALLOWED[name] for name, mode in settings.items()):
+            raise ValueError("Этот режим недоступен для выбранной клавиши.")
         self.settings = {k:v for k,v in settings.items() if v != "off"}
         self.down = None
         self.error = self.last = ""
@@ -125,10 +142,11 @@ class StudioDial:
         if not mode:
             return
         now = time.monotonic()
-        if now-self.previous < (.30 if mode in ("music","scenes") or direction == 0 else .035):
+        limit = .30 if mode in ("music","scenes") or direction == 0 else .06 if mode == "tabs" else .035
+        if now-self.previous < limit:
             return
         self.previous = now
-        if mode == "music":
+        if mode in ("music", "tabs"):
             # WM_APPCOMMAND has to be sent from the thread that owns the window.
             self.run(name, mode, direction, window)
         else:
@@ -141,8 +159,26 @@ class StudioDial:
         except (ValueError,RuntimeError,OSError) as exc:
             self.error = str(exc)
 
+    def send_keys(self, keys):
+        """Press and release the given virtual keys as one uninterrupted batch."""
+        events = [(vk, 0) for vk in keys] + [(vk, 2) for vk in reversed(keys)]
+        batch = (Input * len(events))(*(
+            Input(1, Input.Data(key=KeyInput(vk, 0, flags | (1 if vk in (VK_PRIOR, VK_NEXT) else 0), 0, 0)))
+            for vk, flags in events))
+        if self.user.SendInput(len(batch), batch, c.sizeof(Input)) != len(batch):
+            raise OSError("Windows не приняла переключение вкладки.")
+
     def apply(self, mode, direction, window):
         app = self.studio
+        if mode == "tabs":
+            if not direction:
+                return "Вкладки"
+            if self.armed == "Ctrl":
+                # Ctrl is already held on the keyboard: Tab or Shift+Tab completes the shortcut.
+                self.send_keys([VK_TAB] if direction > 0 else [VK_SHIFT, VK_TAB])
+            else:
+                self.send_keys([VK_CONTROL, VK_NEXT if direction > 0 else VK_PRIOR])
+            return "Следующая вкладка" if direction > 0 else "Предыдущая вкладка"
         if mode == "music":
             # Use WM_APPCOMMAND once per physical click, never simulate key presses.
             command = {-1:12, 0:14, 1:11}[direction]

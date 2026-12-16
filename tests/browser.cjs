@@ -87,11 +87,12 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   assert.equal((await state()).active,active);
 
   // Wheel: nothing is on until the user applies it, and music is never preselected.
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","off","off"]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","off","off","off"]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[5,6,5,2]);
   assert.match(await text("#dial-status"),/отключены/);
   await fits("#setup",["#dial-save","#dial-off","#dial-default","#setup-next","#setup-back"]);
   await click("#dial-default");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["light","off","scenes"]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["light","off","scenes","off"]);
   await pause(150);
   assert.deepEqual((await keymap()).bindings.dial,{});
   await click("#dial-save");
@@ -102,6 +103,8 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   await until(async () => /отключены/.test(await text("#dial-status")));
   assert.equal((await api("keymap-dial",{dial:{Shift:"volume"}})).ok,false);
   assert.equal((await api("keymap-dial",{dial:{Win:"light"}})).ok,false);
+  assert.equal((await api("keymap-dial",{dial:{Tab:"light"}})).ok,false);
+  assert.equal((await api("keymap-dial",{dial:{Shift:"tabs"}})).ok,false);
   await click("#setup-back");
   await step(2);
   await click("#setup-next");

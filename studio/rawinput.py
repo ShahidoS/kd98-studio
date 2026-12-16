@@ -24,9 +24,8 @@ class RawDevice(c.Structure):
 
 
 class KeyboardInput:
-    def __init__(self, press, release=None, dial=None, command=None):
+    def __init__(self, press, release=None, dial=None):
         self.dial = dial
-        self.command = command or (lambda virtual: None)
         self.press = press
         self.release = release or (lambda key: None)
         self.window = None
@@ -137,8 +136,6 @@ class KeyboardInput:
                                 self.dial.report(window, buffer.raw[offset:offset+width])
                     if header.kind == 1 and count >= c.sizeof(Header)+c.sizeof(KeyboardData) and belongs(header.device):
                         event = KeyboardData.from_buffer(buffer, c.sizeof(Header))
-                        if 0x7C <= event.virtual <= 0x87 and not event.flags & 1:
-                            self.command(event.virtual)  # F13…F24 from the KD98 itself: a command, not a key
                         key = decode_scan(event.make, event.flags, event.virtual)
                         if key is not None:
                             token = (header.device, key)

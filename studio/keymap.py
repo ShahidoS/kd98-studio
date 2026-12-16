@@ -64,9 +64,6 @@ HID_KEYS = [
     ("Num1", 0x59), ("Num2", 0x5A), ("Num3", 0x5B), ("Num4", 0x5C), ("Num5", 0x5D),
     ("Num6", 0x5E), ("Num7", 0x5F), ("Num8", 0x60), ("Num9", 0x61), ("Num0", 0x62),
     ("Num.", 0x63), ("Menu", 0x65),
-    # Keys no ordinary keyboard has: free for commands. F13 on the Fn layer asks Studio for the Fn hint.
-    ("F13", 0x68), ("F14", 0x69), ("F15", 0x6A), ("F16", 0x6B), ("F17", 0x6C), ("F18", 0x6D),
-    ("F19", 0x6E), ("F20", 0x6F), ("F21", 0x70), ("F22", 0x71), ("F23", 0x72), ("F24", 0x73),
     ("LeftCtrl", 0xE0), ("LeftShift", 0xE1), ("LeftAlt", 0xE2), ("LeftWin", 0xE3),
     ("RightCtrl", 0xE4), ("RightShift", 0xE5), ("RightAlt", 0xE6), ("RightWin", 0xE7),
 ]
@@ -80,19 +77,6 @@ MEDIA = [
 ]
 
 MOD_CTRL, MOD_SHIFT, MOD_ALT, MOD_WIN = 0x01, 0x02, 0x04, 0x08
-HINT_CODE = 0x68  # F13
-
-
-def hint_keys(bindings):
-    """Light indices for the Fn hint: (keys that have a binding, keys that call the hint)."""
-    by_slot = {key["hw_index"]: key["index"] for key in DEVICE_LAYOUT["keys"]}
-    bound, callers = [], []
-    for raw, action in (bindings or {}).items():
-        index = by_slot.get(int(raw))
-        if index is not None:
-            lone = action.get("kind") == "key" and action.get("code") == HINT_CODE and len(action) == 2
-            (callers if lone else bound).append(index)
-    return bound, callers
 
 
 def layout_keys():

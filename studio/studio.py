@@ -37,7 +37,7 @@ from tray import Tray
 from studio_dial import StudioDial
 from osd import Osd
 from device import DeviceError
-from keymap import KeymapStore, WriteError, hint_keys, probe_device, write_layer, revision
+from keymap import KeymapStore, WriteError, probe_device, write_layer, revision
 
 
 HID_RELEASE_TIMEOUT = 3
@@ -56,7 +56,6 @@ class Studio:
         self.closed = False
         self.rules = []
         self.overlay = Overlay()
-        self.command_at = 0.
         self.game_token = secrets.token_urlsafe(24)
         self.profile_needs_save = False
         self.projects, self.active, self.manual_usb_fps = self.read_profile()
@@ -95,7 +94,7 @@ class Studio:
         self.dial.connected = self.keyboard_present
         self.present = (0, True)
         threading.Thread(target=self.dial_worker, name="KD98 dial", daemon=True).start()
-        self.raw = KeyboardInput(lambda key: self.on_key(key, True),lambda key: self.on_key(key, False), self.dial, self.on_command)
+        self.raw = KeyboardInput(lambda key: self.on_key(key, True),lambda key: self.on_key(key, False), self.dial)
         self.raw_on = False
         self.output_guard = threading.RLock()
         self.output = UsbOutput(self.frame, self.set_status, fps=self.manual_usb_fps)
@@ -353,14 +352,6 @@ class Studio:
             self.output.enable(enabled)
             if not enabled and not self.dial.settings:
                 self.stop_raw()
-
-    def on_command(self, virtual):
-        """F13 from the KD98: show which keys have something on the Fn layer."""
-        if virtual == 0x7C:
-            now = time.monotonic()
-            if now-self.command_at > .3:   # a held key repeats
-                self.overlay.show_hint(*hint_keys(self.keymap.data["fn"]), now)
-            self.command_at = now
 
     def on_key(self, key, pressed):
         self.dial.modifier(KEYS[key]["code"], pressed)

@@ -220,10 +220,13 @@
     if (!confirm("Перезаписать весь слой " + layer + " на KD98?\n" + summary(bindings, layer) +
       "\nНазначения вне списка будут сброшены. Прежний слой с клавиатуры не читается, его копии нет." +
       "\nАктивный RGB возобновится после записи. Запись экспериментальная.")) return false;
-    const combos = Object.values(bindings).some(a => a.kind === "key" && (a.ctrl || a.shift || a.alt || a.win));
-    if (combos && !confirm("В слое есть сочетания с Ctrl, Shift, Alt или Win. На KD98 такое назначение (Fn + L → Win + E) " +
-      "отключило все назначения слоя, пока его не убрали. Если после записи Fn перестанет работать, " +
-      "убери сочетания и запиши слой снова. Продолжить?")) return false;
+    // Proven on a KD98: plain keys and launcher keys in slots below 64. One entry outside that
+    // (Fn + L -> Win + E, slot 64) switched the whole layer off, and the cause is not known.
+    const unproven = Object.entries(bindings).some(([slot, a]) => Number(slot) >= 64 ||
+      a.kind === "key" && (a.ctrl || a.shift || a.alt || a.win || a.code >= 0xE0));
+    if (unproven && !confirm("В слое есть назначения, которые на KD98 не проверены: сочетания с Ctrl, Shift, Alt, Win " +
+      "или клавиши правой и нижней части клавиатуры. Одно такое назначение (Fn + L → Win + E) отключило все " +
+      "назначения слоя, пока его не убрали. Если после записи Fn перестанет работать, убери их и запиши слой снова. Продолжить?")) return false;
     if (empty && !confirm("Слой пуст. Запись сбросит все назначения этого слоя на клавиатуре. Продолжить?")) return false;
     if (layer === "base" && !confirm("Base — это обычные клавиши без Fn. Их прежние назначения будут заменены, " +
       "а восстановить их из Studio нельзя. Продолжить?")) return false;
@@ -354,8 +357,7 @@
     const combos = $("setup-combos");
     combos.replaceChildren();
     const suggestions = [
-      ["KeyJ","calc"], ["KeyP","print"], ["ArrowLeft","home"], ["ArrowRight","end"],
-      ["KeyE","explorer"]
+      ["KeyJ","calc"], ["KeyP","print"], ["KeyE","explorer"]
     ];
     const applied = new Set();
     for (const [code, choice] of suggestions) {

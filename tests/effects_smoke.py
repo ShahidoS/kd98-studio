@@ -57,6 +57,12 @@ by_id["arena-mint"]["favorite"] = True
 kept = library_from_profile({"presetVersion":8, "active":"quiet-night", "scenes":[*v8, existing]})
 assert set(RETIRED) & set(kept) == {"desk-linen", "arena-mint", "quiet-night"} and "personal" in kept
 assert len(kept) == 28 + 3 + 1 and kept["desk-linen"]["name"] == "Mine"
+assert "Новое" not in kept["quiet-night"]["tags"]
+# A retired preset that an automation rule points at stays, or the rule list could no longer be saved.
+ruled = library_from_profile({"presetVersion":8, "rules":[{"scene":"spreadsheet"}, "junk"], "scenes":defaults(8)})
+assert set(RETIRED) & set(ruled) == {"spreadsheet"}
+# A profile written by a newer Studio is taken as it is.
+assert library_from_profile({"presetVersion":PRESET_VERSION + 1, "scenes":[existing]}) == {"personal": existing}
 for preset_id, scene in presets.items():
     fps = scene["usbFps"]
     renderer = Renderer(scene)

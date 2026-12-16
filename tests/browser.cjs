@@ -113,7 +113,7 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   await step(4);
 
   // Fn suggestions are optional. With none chosen the wizard offers to leave the layer alone.
-  assert.equal(await evaluate("document.querySelectorAll('#setup-combos input').length"),5);
+  assert.equal(await evaluate("document.querySelectorAll('#setup-combos input').length"),3);
   assert.equal(await evaluate("document.querySelectorAll('#setup-combos input:checked').length"),0);
   assert.equal(await text("#setup-next"),"Оставить как есть");
   for (const code of ["KeyJ","KeyP"]) await click(`#setup-combos input[data-hw="${hw(code)}"]`);

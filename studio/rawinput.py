@@ -112,8 +112,10 @@ class KeyboardInput:
         @procedure
         def window_proc(window, message, parameter, raw):
             if message == 0x00FE:  # WM_INPUT_DEVICE_CHANGE
-                cache.pop(raw, None)
-                if self.dial:
+                known = cache.pop(raw, None)
+                # Only a KD98 interface going away ends the wheel's state. Other
+                # devices come and go without touching a held modifier.
+                if self.dial and parameter == 2 and known:
                     self.dial.unplugged()
                 for token in tuple(held):
                     if token[0] == raw:

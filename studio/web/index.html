@@ -49,7 +49,7 @@
       <section class="library-section scenes-section">
         <div class="section-title"><h2>Сцены</h2><button id="new-scene" class="icon-button subtle" data-icon="plus" aria-label="Новая сцена" title="Новая сцена"></button></div>
         <div class="search-row"><input id="scene-filter" type="search" placeholder="Поиск по сценам и тегам" aria-label="Поиск сцен"><button class="button small" id="favorite-filter" aria-label="Только избранное" aria-pressed="false">★</button></div>
-        <div id="scene-groups" aria-label="Категории сцен"><button aria-pressed="true" data-group="">Все</button><button aria-pressed="false" data-group="Новое">Новые</button><button aria-pressed="false" data-group="Работа">Работа</button><button aria-pressed="false" data-group="Нажатия">Отклик</button></div>
+        <div id="scene-groups" aria-label="Категории сцен"><button aria-pressed="true" data-group="">Все</button><button aria-pressed="false" data-group="Игры">Игры</button><button aria-pressed="false" data-group="Работа">Работа</button><button aria-pressed="false" data-group="Нажатия">Отклик</button></div>
         <div id="scenes" class="scenes"></div>
       </section>
       <section class="library-section effect-section">
@@ -152,7 +152,7 @@
         <section><h2>Выбери подсветку</h2><p>USB подключён. Выбранная сцена сохранится в редакторе при переходе дальше.</p>
           <div class="setup-card"><label>Сцена RGB<select id="setup-rgb"></select></label><canvas id="setup-preview" width="760" height="254" aria-label="Предпросмотр сцены на KD98"></canvas><div id="setup-palette"></div></div>
           <p>Чтобы запустить подсветку после настройки, нажми «На клавиатуру».</p></section>
-        <section><h2>Настрой колесо</h2><p>Без модификаторов остаются громкость и отключение звука. Удерживай клавишу и поверни или нажми колесо.</p>
+        <section><h2>Настрой колесо</h2><p>Удерживай клавишу и поверни или нажми колесо. Без клавиш колесо меняет громкость, пока строка «Колесо без клавиш» отключена.</p>
           <div id="setup-dial"></div>
           <div class="dial-actions"><button class="button small" id="dial-default">Рекомендуемые</button><button class="button small" id="dial-off">Отключить</button><button class="button small" id="dial-save">Применить</button></div>
           <p>Новые режимы включает «Применить». «Отключить» сразу выключает все режимы. Музыка включается только вручную. Пока модификатор удерживается на KD98, сочетание с громкостью занято в Windows для всех клавиатур. Tab при удержании всё равно доходит до активной программы, а громкость на это время не меняется ни с одной клавиатуры.</p>

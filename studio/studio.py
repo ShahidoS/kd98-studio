@@ -39,7 +39,8 @@ from device import DeviceError
 from keymap import KeymapStore, WriteError, probe_device, write_layer, revision
 
 
-HID_RELEASE_TIMEOUT = 3  # seconds for the RGB stream to send its last frame and close the HID
+HID_RELEASE_TIMEOUT = 3
+RESUME_DELAY = .4  # between an accepted layer write and the first RGB frame  # seconds for the RGB stream to send its last frame and close the HID
 
 
 class Studio:
@@ -117,6 +118,9 @@ class Studio:
             if not scenes:
                 raise ValueError("Empty profile")
             self.profile_needs_save = data.get("presetVersion") != PRESET_VERSION
+            version = data.get("presetVersion")
+            if type(version) is int and version > PRESET_VERSION:
+                self.profile_needs_save = False  # written by a newer Studio: leave the file as it is
             if self.profile_needs_save and data.get("presetVersion") not in (5,6,7,8):
                 self.rules = [
                     rule for rule in self.rules
@@ -351,7 +355,10 @@ class Studio:
             action = self.dial_jobs.get()
             if action is None:
                 return
-            action()
+            try:
+                action()
+            except Exception as error:  # one failed wheel action must not end the worker
+                self.dial.error = str(error) or type(error).__name__
 
     def write_keymap(self, layer, data):
         bindings = self.keymap.data[layer]
@@ -387,6 +394,9 @@ class Studio:
                 self.output.bus_guard.release()
         finally:
             if resume:
+                if result is not None:
+                    # The stream ends each frame with 04 02, the commit opcode. Let the keyboard store the layer first.
+                    time.sleep(RESUME_DELAY)
                 # A failed restart of RGB must not replace the outcome of the write.
                 try:
                     self.usb(True)
@@ -421,9 +431,16 @@ class Studio:
     def keymap_request(self, path, data):
         if not isinstance(data, dict):
             raise ValueError("Ожидался объект JSON.")
+        busy = ValueError("Запись на клавиатуру уже идёт. Дождись результата.")
+        if path != "/api/keymap-write":
+            # Draft edits wait for each other inside keymap_locked, so two windows
+            # do not lose a change. Only a running transaction turns them away.
+            if self.keymap_writing.locked():
+                raise busy
+            return self.keymap_locked(path, data)
         # A second click must not queue another transaction behind the first.
         if not self.keymap_writing.acquire(blocking=False):
-            raise ValueError("Запись на клавиатуру уже идёт. Дождись результата.")
+            raise busy
         try:
             return self.keymap_locked(path, data)
         finally:

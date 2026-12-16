@@ -30,17 +30,22 @@ def library_from_profile(profile):
     if profile is None:
         return {scene["id"]: scene for scene in defaults()}
     scenes = {scene["id"]: scene for item in profile["scenes"] if (scene := normalize(item))}
-    if profile.get("presetVersion") == PRESET_VERSION:
+    version = profile.get("presetVersion")
+    if version == PRESET_VERSION or type(version) is int and version > PRESET_VERSION:
         return scenes
     if profile.get("presetVersion") in (5,6,7,8):
         previous = {s["id"]: s for s in defaults(profile["presetVersion"])}
         current = library_from_profile(None)
+        rules = profile.get("rules") if isinstance(profile.get("rules"), list) else []
+        in_use = {profile.get("active"), *(rule.get("scene") for rule in rules if isinstance(rule, dict))}
         for key, scene in list(scenes.items()):
             if key in previous and {**scene, "favorite":False} == previous[key]:
                 if key in current:
                     scenes[key] = {**current[key], "favorite":scene["favorite"]}
-                elif not scene["favorite"] and key != profile.get("active"):
+                elif not scene["favorite"] and key not in in_use:
                     del scenes[key]  # a retired preset the user never touched
+                else:
+                    scenes[key] = {**scene, "tags":[tag for tag in scene["tags"] if tag != "Новое"]}
         for key, scene in current.items():
             if key not in previous:
                 scenes.setdefault(key, scene)

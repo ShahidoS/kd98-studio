@@ -29,7 +29,7 @@ def click(dial, report, direction, order="device"):
         dial.hotkey(1,HOTKEY[direction])
         dial.report(1,report)
     dial.report(1,RELEASED)
-    dial.previous = 0  # skip the rate limit between test clicks
+    dial.previous = dial.pressed = 0  # skip the rate limit between test clicks
 
 
 with patch("studio_dial.c.WinDLL", create=True):
@@ -74,13 +74,13 @@ with patch("studio_dial.c.WinDLL", create=True):
     count = dial.apply.call_count
     dial.report(1,UP); dial.hotkey(1,3)
     for _ in range(5):
-        dial.previous = 0
+        dial.previous = dial.pressed = 0
         dial.report(1,UP); dial.hotkey(1,3)
     assert dial.apply.call_count == count + 1
     dial.report(1,RELEASED)
     # Two quick clicks of a track command are limited to one.
     dial.pending.clear()
-    dial.previous = 0
+    dial.previous = dial.pressed = 0
     dial.report(1,UP); dial.hotkey(1,3); dial.report(1,RELEASED)
     dial.report(1,UP); dial.hotkey(1,3); dial.report(1,RELEASED)
     assert dial.apply.call_count == count + 2
@@ -364,6 +364,35 @@ with patch("studio_dial.c.WinDLL", create=True):
     dial.send_keys = Mock()
     dial.tick(); click(dial,UP,1)
     assert dial.send_keys.call_args.args[0] == [studio_dial.VK_CONTROL, studio_dial.VK_NEXT]
+
+# Review fixes: a lost key release, a press right after a turn, and the idle return to volume.
+with patch("studio_dial.c.WinDLL", create=True):
+    dial = dial_for({"Wheel":"menu"})
+    dial.apply = Mock(return_value="OK")
+    shown = []
+    dial.notify = lambda text, level=None: shown.append(text)
+    # Ctrl + Alt + Del: the releases never arrive. The timer notices and the wheel works again.
+    dial.modifier("ControlLeft",True); dial.modifier("AltLeft",True)
+    dial.tick()
+    assert dial.armed is None and len(dial.held) == 2
+    dial.key_down = Mock(return_value=False)
+    dial.tick()
+    assert not dial.held and dial.armed == "Wheel"
+    # A press straight after a turn is not swallowed by the turn's rate limit.
+    click(dial,MUTE,0)
+    dial.report(1,UP); dial.hotkey(1,HOTKEY[1]); dial.report(1,RELEASED)
+    dial.report(1,MUTE); dial.hotkey(1,HOTKEY[0]); dial.report(1,RELEASED)
+    assert dial.apply.call_args.args[:2] == ("light",1) and shown[-1] == "Колесо · Сцены"
+    # Left on another function, the wheel on its own returns to plain volume.
+    dial.tick()
+    assert dial.describe()["menu"] == {"Wheel":"scenes"}
+    dial.used -= studio_dial.MENU_IDLE + 1
+    dial.tick()
+    assert dial.describe()["menu"] == {"Wheel":"volume"} and dial.reserved == [2] and shown[-1] == "Колесо · Громкость"
+    # A menu on a modifier keeps its place: the modifier itself says what is going on.
+    dial = dial_for({"Ctrl":"menu"})
+    dial.modifier("ControlLeft",True); click(dial,MUTE,0); dial.tick()
+    assert dial.describe()["menu"] == {"Ctrl":"scenes"}
 
 print("PASS: wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
       "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

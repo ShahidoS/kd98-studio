@@ -143,6 +143,9 @@ def normalize_action(action) -> dict:
                 raise ValueError("Модификатор должен быть true или false.")
             if value:
                 result[name] = True
+        if len(result) > 2 and 0xE0 <= code <= 0xE7:
+            # A lone modifier key is sent as a bit; with a flag next to it the entry would mix both forms.
+            raise ValueError("Клавиша-модификатор не сочетается с Ctrl, Shift, Alt или Win.")
         return result
     if kind == "media":
         usage = action.get("usage")

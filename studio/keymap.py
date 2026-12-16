@@ -77,10 +77,13 @@ MEDIA = [
     ("Calc", 0x192), ("Mail", 0x18A), ("Media", 0x183), ("My Computer", 0x194),
     ("Browser home", 0x223), ("Browser back", 0x224), ("Browser forward", 0x225), ("Browser stop", 0x226),
     ("Browser refresh", 0x227), ("Browser favorites", 0x22A), ("Browser search", 0x221),
+    # An unassigned consumer usage: Windows ignores it, Studio takes it from the KD98 as the call for the Fn hint.
+    ("Studio: Fn hint", 0x2F0),
 ]
 
 MOD_CTRL, MOD_SHIFT, MOD_ALT, MOD_WIN = 0x01, 0x02, 0x04, 0x08
-HINT_CODE = 0x68  # F13
+HINT_CODE = 0x68    # F13
+HINT_USAGE = 0x2F0  # the KD98 ignored F13 on its Fn layer, a consumer usage is what it does send
 
 
 def hint_keys(bindings):
@@ -90,7 +93,8 @@ def hint_keys(bindings):
     for raw, action in (bindings or {}).items():
         index = by_slot.get(int(raw))
         if index is not None:
-            lone = action.get("kind") == "key" and action.get("code") == HINT_CODE and len(action) == 2
+            lone = (action.get("kind") == "key" and action.get("code") == HINT_CODE and len(action) == 2
+                    or action.get("kind") == "media" and action.get("usage") == HINT_USAGE)
             (callers if lone else bound).append(index)
     return bound, callers
 

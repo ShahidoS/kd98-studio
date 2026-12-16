@@ -194,6 +194,8 @@ with patch("studio_dial.c.WinDLL", create=True):
     dial.user.DefWindowProcW.reset_mock()  # one mocked user32 is shared by every instance
     dial.key_down = Mock(return_value=True)
     dial.configure({"Shift":"light","Alt":"scenes","Ctrl":"timeline"})
+    hints = []
+    dial.notify = lambda text, level=None: hints.append((text, level))
     # Saving work is handed over, not run inside the Windows message handler.
     dial.modifier("AltLeft",True)
     click(dial,UP,1)
@@ -223,7 +225,8 @@ with patch("studio_dial.c.WinDLL", create=True):
     for _ in range(14):
         click(dial,DOWN,-1,"windows")
     assert app.zone_level["keys"] == 0
-    click(dial,MUTE,0); assert app.dim and dial.last == "Shift · RGB выключен"
+    assert hints[-1] == ("Яркость 0%", 0) and ("Яркость 100%", 1) in hints and ("B", None) in hints
+    click(dial,MUTE,0); assert app.dim and dial.last == "Shift · RGB выключен" and hints[-1] == ("RGB выключен", 0)
     click(dial,UP,1); assert dial.last == "Shift · RGB выключен"   # turning while off says so
     click(dial,MUTE,0); assert not app.dim
     dial.modifier("ShiftRight",False)

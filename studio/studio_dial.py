@@ -32,6 +32,7 @@ class StudioDial:
         # Scene and brightness changes write the profile. `defer` moves them off
         # the Windows message thread. Without it they run in place (tests).
         self.defer = defer or (lambda action: action())
+        self.notify = lambda text, level=None: None  # on-screen hint, set by the application
         self.error = self.last = ""
         self.settings = {}
         self.user = c.WinDLL("user32", use_last_error=True)
@@ -154,8 +155,13 @@ class StudioDial:
 
     def run(self, name, mode, direction, window):
         try:
-            self.last = name + " · " + self.apply(mode, direction, window)
+            text = self.apply(mode, direction, window)
+            self.last = name + " · " + text
             self.error = ""
+            level = None
+            if mode == "light":
+                level = 0 if self.studio.dim else self.studio.zone_level["keys"]
+            self.notify(text, level)
         except (ValueError,RuntimeError,OSError) as exc:
             self.error = str(exc)
 

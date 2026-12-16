@@ -12,14 +12,14 @@ STUDIO = (
     "README.md", "Правила эффектов.md", "Start KD98 Studio.cmd",
     "audio.py", "catalog.py", "compositor.py", "desktop.py", "device.py", "device_layout.json",
     "effect_schema.py", "effects.py", "engine.py", "frames.py", "geometry.py",
-    "inputs.py", "keymap.py", "keys.py", "output.py", "rawinput.py", "scene_format.py", "studio.py",
+    "inputs.py", "keymap.py", "keys.py", "osd.py", "output.py", "rawinput.py", "scene_format.py", "studio.py",
     "studio_dial.py", "tray.py",
     "web/kd98-studio.ico", "web/editor.js", "web/fn.js", "web/index.html", "web/logo.svg",
     "web/pro.js", "web/shader-worker.js", "web/style.css",
 )
 DOCS = ("fn-remap.md", "kd98-usb.md", "rgbpack-sdk.md", "publish.md", "release-v0.1.0.md")
 TESTS = ("browser.cjs", "dial_test.py", "effects_smoke.py", "fake_usb.py", "kd98_protocol.py", "keymap_test.py",
-         "package_test.py", "rgbpack_sdk.py", "timing.py")
+         "osd_test.py", "package_test.py", "rgbpack_sdk.py", "timing.py")
 BINARY = {".ico", ".png"}
 
 

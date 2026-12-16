@@ -34,6 +34,7 @@ from rawinput import KeyboardInput
 from scene_format import LEGACY_PRESET_IDS, PRESET_VERSION, export_pack, import_pack, library_from_profile, parse_scene, template
 from tray import Tray
 from studio_dial import StudioDial
+from osd import Osd
 from device import DeviceError
 from keymap import KeymapStore, WriteError, probe_device, write_layer, revision
 
@@ -930,7 +931,10 @@ def main():
                     app.tray_command(command)
             tray = Tray(dispatch)
             app.tray = tray
+            hint = None
             if not args.no_browser:
+                hint = Osd()
+                app.dial.notify = hint.show
                 tray.start()
                 if not args.tray:
                     threading.Thread(target=partial(browser, url), daemon=True).start()
@@ -940,6 +944,8 @@ def main():
                 pass
             finally:
                 tray.close()
+                if hint:
+                    hint.close()
     finally:
         app.close()
 

@@ -28,6 +28,7 @@ from desktop import DesktopCapture
 from effect_schema import BINDINGS, CONDITIONS, LIMITS
 from geometry import DEVICE_LAYOUT, LIGHTS, POSITIONS, SMART
 from inputs import BOMB_SECONDS, WindowsState, game_signal
+from overlay import Overlay, normalize as normalize_overlay
 from keys import CODE_TO_KEY
 from output import FPS as USB_FPS, MIN_FPS as MIN_USB_FPS, UsbOutput
 from rawinput import KeyboardInput
@@ -54,6 +55,7 @@ class Studio:
         self.dial_jobs = queue.Queue(maxsize=8)
         self.closed = False
         self.rules = []
+        self.overlay = Overlay()
         self.game_token = secrets.token_urlsafe(24)
         self.profile_needs_save = False
         self.projects, self.active, self.manual_usb_fps = self.read_profile()
@@ -114,6 +116,10 @@ class Studio:
             self.rules = data.get("rules",[]) if isinstance(data.get("rules"), list) else []
             if isinstance(data.get("gameToken"),str):
                 self.game_token = data["gameToken"]
+            try:
+                self.overlay = Overlay(data.get("overlay"))
+            except ValueError:
+                pass  # settings from another version: indicators stay off
             scenes = library_from_profile(data)
             if not scenes:
                 raise ValueError("Empty profile")
@@ -141,7 +147,7 @@ class Studio:
         with temporary.open("w", encoding="utf-8") as destination:
             json.dump({"presetVersion": PRESET_VERSION, "active": self.manual_active, "scenes": list(self.projects.values()),
                        "usbFps": self.manual_usb_fps if usb_fps is None else usb_fps,
-                       "rules":self.rules,"gameToken":self.game_token},
+                       "rules":self.rules,"overlay":self.overlay.settings,"gameToken":self.game_token},
                       destination, ensure_ascii=False)
         os.replace(temporary, self.profile)
 
@@ -237,6 +243,17 @@ class Studio:
                 self.save()
             except OSError:
                 self.rules = before
+                raise
+
+    def set_overlay(self, settings):
+        settings = normalize_overlay(settings)
+        with self.condition:
+            before = self.overlay.settings
+            self.overlay.settings = settings
+            try:
+                self.save()
+            except OSError:
+                self.overlay.settings = before
                 raise
 
     def media_frame(self,data):
@@ -528,7 +545,7 @@ class Studio:
                                 for scene in self.projects.values()],
                     "keys": KEYS,
                     "lights":LIGHTS,"positions":POSITIONS,"groups":SMART,"catalog":CATALOG,
-                    "bindings":BINDINGS,"limits":LIMITS,"conditions":CONDITIONS,"rules":self.rules,
+                    "bindings":BINDINGS,"limits":LIMITS,"conditions":CONDITIONS,"rules":self.rules,"overlay":self.overlay.settings,
                     "device":DEVICE_LAYOUT["device"], "usbFps":self.output.fps,
                     "tray":bool(self.tray and self.tray.available),
                     "gameToken":self.game_token,"playing": self.playing, "loop": self.loop}
@@ -594,6 +611,8 @@ class Studio:
                         return bytes(round(srgb(linear(a/255)*(1-fraction)+linear(b/255)*fraction)*255)
                                      for a,b in zip(old,frame))
                     colors,clean = crossfade(colors),crossfade(clean)
+            marks = self.overlay.plan(state,now)
+            colors,clean = Overlay.paint(colors,marks),Overlay.paint(clean,marks)
             timings.append((now,time.thread_time()-start_cpu))
             if now-report_at >= .4:
                 sent = list(self.output.sent)
@@ -834,6 +853,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,{"ok":True})
             elif path == "/api/rules":
                 app.set_rules(data.get("rules"))
+            elif path == "/api/overlay":
+                app.set_overlay(data.get("overlay"))
             elif path == "/api/compare":
                 with app.condition:
                     scene = app.projects[app.manual_active]

@@ -9,8 +9,8 @@ import sys
 from audio import CLSID, ENUM, HRESULT, POINTER, VOLUME, call
 
 
-def microphone_mute():
-    """Read the default communications microphone mute without recording sound."""
+def endpoint_state(flow, role):
+    """(level 0…1, muted) of a default audio endpoint, or None. Read only: nothing is recorded or changed."""
     ole = c.OleDLL("ole32")
     enumerator,mic,volume = POINTER(),POINTER(),POINTER()
     out=c.POINTER(POINTER)
@@ -20,13 +20,14 @@ def microphone_mute():
         return None
     try:
         ole.CoCreateInstance(c.byref(CLSID),None,23,c.byref(ENUM),c.byref(enumerator))
-        if call(enumerator,4,HRESULT,(c.c_int,c.c_int,out),1,2,c.byref(mic))<0:
+        if call(enumerator,4,HRESULT,(c.c_int,c.c_int,out),flow,role,c.byref(mic))<0:
             return None
         if call(mic,3,HRESULT,(POINTER,w.UINT,POINTER,out),c.byref(VOLUME),23,None,c.byref(volume))<0:
             return None
-        muted=w.BOOL()
-        if call(volume,15,HRESULT,(c.POINTER(w.BOOL),),c.byref(muted))>=0:
-            return bool(muted.value)
+        muted,level=w.BOOL(),c.c_float()
+        if (call(volume,15,HRESULT,(c.POINTER(w.BOOL),),c.byref(muted))>=0
+                and call(volume,9,HRESULT,(c.POINTER(c.c_float),),c.byref(level))>=0):
+            return max(0.,min(1.,level.value)),bool(muted.value)
         return None
     except OSError:
         return None
@@ -35,6 +36,12 @@ def microphone_mute():
             if item:
                 call(item,2,w.UINT,())
         ole.CoUninitialize()
+
+
+def microphone_mute():
+    """Mute of the default communications microphone."""
+    state = endpoint_state(1,2)
+    return None if state is None else state[1]
 
 
 class WindowsState:
@@ -75,6 +82,9 @@ class WindowsState:
         muted=microphone_mute()
         if muted is not None:
             result["mic_muted"]=muted
+        speakers=endpoint_state(0,1)
+        if speakers is not None:
+            result["sys.volume"],result["sys.muted"]=speakers
         desktop = self.user.OpenInputDesktop(0,False,0x100)
         result["locked"] = not desktop
         if desktop:

@@ -7,7 +7,7 @@ const GROUP_LABELS={all:"Всё",keys:"Клавиши",
   wasd:"WASD",arrows:"Стрелки",f_row:"F-ряд",numbers:"Цифры",numpad:"Цифровой блок",modifiers:"Модификаторы"};
 const palettes=[["#FFFFFF","#00FFFF","#FF00FF"],["#0000FF","#00FFFF","#FFFFFF"],["#FF0000","#FF8000","#FFFF00"],
   ["#00FF00","#FFFF00","#FFFFFF"],["#FF00FF","#0000FF","#00FFFF"],["#FFFFFF","#FF0000","#0000FF"]];
-let lights=[], coordinates=[], groups={}, bindingSources=[], bindingLimits={}, rules=[], conditions=[], gameToken="";
+let lights=[], coordinates=[], groups={}, bindingSources=[], bindingLimits={}, rules=[], conditions=[], gameToken="", overlay={};
 let undo=[], redo=[], initial=null, previous=null, replay=false, comparing=false, editRun=0, lastEditRun=0;
 let heldPointer, selectShape, diagnostic={}, audioEnabled=false, mediaTarget, screenStream, loadingScene=false;
 let usbFps, usbFpsMin, usbFpsMax;
@@ -18,7 +18,7 @@ let shaderSignals={}, sourceTimes={};
 
 function initializePro(data) {
   lights=data.lights; groups=data.groups; coordinates=data.positions; bindingSources=data.bindings; bindingLimits=data.limits;
-  rules=data.rules; conditions=data.conditions; gameToken=data.gameToken;
+  rules=data.rules; conditions=data.conditions; gameToken=data.gameToken; overlay=data.overlay;
   usbFps=data.usbFps; usbFpsMin=data.device.usb_min_fps; usbFpsMax=data.device.usb_fps;
   for (const [kind,info] of Object.entries(data.catalog)) TYPES[kind]={...info,...TYPES[kind]};
   $("audio-meter").innerHTML="<i></i>".repeat(16);
@@ -435,6 +435,23 @@ async function proAction(name,button,event) {
       for (const value of games) if (!taken.has(value.toLowerCase())) list.push({scene:id,when:[{kind:"process",value}]});
     field.value=JSON.stringify(list.slice(0,30),null,2);
     return;
+  }
+  if (name==="overlay") {
+    // Drawn over every scene, so they are settings of Studio and not of a scene.
+    const rows=[["caps","Caps Lock","Клавиша Caps Lock светится белым, пока он включён"],
+      ["layout","Русская раскладка","Клавиша Ё светится красным, пока активна русская раскладка"],
+      ["mic","Микрофон выключен","Клавиша Insert светится красным, пока микрофон заглушён"],
+      ["volume","Громкость","При смене громкости ряд F1…F12 на пару секунд показывает уровень, красным — без звука"],
+      ["load","Нагрузка процессора","Цифры цифрового блока 1…9 показывают загрузку. Во время игры с данными блок свободен"]];
+    return openDialog(`<h2>Индикаторы</h2><small class="pro-hint">Рисуются поверх любой сцены. В клавиатуру ничего не записывается.</small>
+      ${rows.map(([key,title,hint])=>`<label class="toggle-label"><input type="checkbox" data-overlay="${key}" ${overlay[key]?"checked":""}><span class="switch"></span>${title}</label><small class="pro-hint">${hint}</small>`).join("")}
+      <label class="field">Приглушать свет, когда за клавиатурой никого нет. Минут простоя, 0 — никогда
+        <input id="overlay-idle" type="number" min="0" max="240" step="1" value="${overlay.idleMinutes||0}"></label>${buttonPro("save-overlay","Сохранить")}`);
+  }
+  if (name==="save-overlay") {
+    const next={idleMinutes:Math.round(Number($("overlay-idle").value)||0)};
+    for (const input of $("pro-dialog-body").querySelectorAll("[data-overlay]")) next[input.dataset.overlay]=input.checked;
+    overlay=(await post("overlay",{overlay:next})).overlay;
   }
   if (name==="save-rules") rules=(await post("rules",{rules:JSON.parse($("pro-json").value)})).rules;
   if (name==="save-conditions") {

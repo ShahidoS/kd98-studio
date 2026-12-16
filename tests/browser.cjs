@@ -303,6 +303,16 @@ async function test() {
   assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,24);
   await click('[data-scene="boreal-light"]');
   await until(async () => (await state()).usbFps === 60);
+  // Indicators: off by default, saved through the dialog, wrong values refused by the server.
+  assert.deepEqual(original.overlay,{caps:false,layout:false,mic:false,volume:false,load:false,idleMinutes:0});
+  await click('[data-pro="overlay"]');
+  await evaluate("document.querySelector('[data-overlay=caps]').checked=true;document.querySelector('#overlay-idle').value='7';true");
+  await click('[data-pro="save-overlay"]');
+  await until(async () => (await state()).overlay.caps === true);
+  assert.deepEqual((await state()).overlay,{caps:true,layout:false,mic:false,volume:false,load:false,idleMinutes:7});
+  const refused = await fetch(base + "/api/overlay",{method:"POST",headers:{"Content-Type":"application/json","X-KD98-Token":original.token},
+    body:JSON.stringify({overlay:{caps:"yes"}})});
+  assert.equal(refused.ok,false);
   // Automation: the button only fills the list, twice gives no duplicates, and every rule names a scene of the library.
   await click('[data-pro="rules"]');
   await click('[data-pro="game-rules"]');

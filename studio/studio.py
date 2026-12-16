@@ -490,12 +490,12 @@ class Studio:
             elif path == "/api/keymap-clear":
                 self.keymap.clear_layer(layer)
             elif path == "/api/keymap-dial":
-                previous = self.dial.settings
+                previous = self.dial.export()
                 try:
                     self.configure_dial(data.get("dial"))
                     if self.dial.error:
                         raise ValueError(self.dial.error)
-                    self.keymap.update(dial=self.dial.settings, dialVersion=2)
+                    self.keymap.update(dial=self.dial.export(), dialVersion=2)
                 except (ValueError, RuntimeError, OSError):
                     self.configure_dial(previous)
                     raise

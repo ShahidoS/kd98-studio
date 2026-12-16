@@ -88,7 +88,7 @@ async function setupAndFn({cdp,evaluate,click,state}) {
 
   // Wheel: nothing is on until the user applies it, and music is never preselected.
   assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.value)"),["off","off","off","off","off"]);
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[7,6,7,6,2]);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#setup-dial select')].map(el=>el.options.length)"),[12,7,9,6,2]);
   assert.match(await text("#dial-status"),/отключены/);
   await fits("#setup",["#dial-save","#dial-off","#dial-default","#setup-next","#setup-back"]);
   await click("#dial-default");
@@ -101,6 +101,21 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   await click("#dial-off");                                   // "Отключить" takes effect at once
   await until(async () => JSON.stringify((await keymap()).bindings.dial) === "{}");
   await until(async () => /отключены/.test(await text("#dial-status")));
+  // The menu list appears with the menu mode, is saved only when it differs from the default one, and is validated.
+  assert.equal(await evaluate("document.querySelector('#dial-menu').hidden"),true);
+  await evaluate("(()=>{const s=document.querySelector('#setup-dial select');s.value='menu';s.onchange();document.querySelector('[data-dial-menu=zoom]').checked=true;document.querySelector('[data-dial-menu=music]').checked=false;return true})()");
+  assert.equal(await evaluate("document.querySelector('#dial-menu').hidden"),false);
+  await fits("#setup",["#dial-save","#dial-off","#dial-default"]);
+  await click("#dial-save");
+  await until(async () => JSON.stringify((await keymap()).bindings.dial) === JSON.stringify({Wheel:"menu",menu:["volume","light","scenes","tabs","zoom"]}));
+  await until(async () => /колесо без клавиш — меню функций\./.test(await text("#dial-status")));
+  await click("#dial-off");
+  await until(async () => JSON.stringify((await keymap()).bindings.dial) === "{}");
+  assert.equal((await api("keymap-dial",{dial:{Wheel:"menu",menu:[]}})).ok,false);
+  assert.equal((await api("keymap-dial",{dial:{Wheel:"menu",menu:["light","light"]}})).ok,false);
+  assert.equal((await api("keymap-dial",{dial:{Wheel:"menu",menu:["off"]}})).ok,false);
+  assert.equal((await api("keymap-dial",{dial:{Alt:"zoom"}})).ok,false);
+  assert.equal((await api("keymap-dial",{dial:{Shift:"undo"}})).ok,false);
   assert.equal((await api("keymap-dial",{dial:{Shift:"volume"}})).ok,false);
   assert.equal((await api("keymap-dial",{dial:{Win:"light"}})).ok,false);
   assert.equal((await api("keymap-dial",{dial:{Tab:"light"}})).ok,false);

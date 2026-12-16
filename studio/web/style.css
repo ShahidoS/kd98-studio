@@ -445,3 +445,6 @@ summary::-webkit-details-marker { display: none; }
 #setup-combos input {accent-color:var(--accent);width:15px;height:15px;margin:0}
 #setup-combos span {grid-column:2;font-size:12px;overflow-wrap:anywhere}
 @media(max-width:480px){#setup-combos{grid-template-columns:1fr}}
+#dial-menu {display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:9px 0;font-size:12px;color:#b0c0ce}
+#dial-menu[hidden] {display:none}
+#dial-menu label {display:inline-flex;align-items:center;gap:5px;border:1px solid #313d47;border-radius:999px;padding:4px 10px;background:#12191f;cursor:pointer}

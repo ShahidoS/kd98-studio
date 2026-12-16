@@ -6,16 +6,28 @@ import time
 # RegisterHotKey modifier. Tab reserves the bare volume keys while it is held.
 # "Wheel" is the wheel on its own: the bare keys stay reserved while no modifier is held.
 MODS = {"Wheel":0, "Shift":4, "Ctrl":2, "Alt":1, "Tab":0}
-MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs")
+MODES = ("off", "light", "music", "timeline", "scenes", "menu", "tabs", "zoom", "hscroll", "seek", "undo", "desktops")
 # "menu" keeps several functions on one modifier: a turn runs the current one,
 # a press of the wheel moves to the next and the on-screen hint names it.
-MENU = ("volume", "light", "scenes", "tabs", "music")
-MENU_NAMES = {"volume":"Громкость", "light":"Яркость RGB", "scenes":"Сцены", "tabs":"Вкладки", "music":"Музыка"}
+MENU = ("volume", "light", "scenes", "tabs", "music", "zoom", "hscroll", "seek", "undo", "desktops")
+MENU_DEFAULT = MENU[:5]
+MENU_NAMES = {"volume":"Громкость", "light":"Яркость RGB", "scenes":"Сцены", "tabs":"Вкладки", "music":"Музыка",
+              "zoom":"Масштаб", "hscroll":"Прокрутка вбок", "seek":"Перемотка", "undo":"Отмена и повтор",
+              "desktops":"Рабочие столы"}
+# Modes that send keys or wheel steps to the active window. They run on the message thread.
+SENDING = ("music", "tabs", "zoom", "hscroll", "seek", "undo", "desktops")
 LABELS = {"Wheel":"Колесо"}
 # Tab switching sends keys, so it is offered only where the result is predictable:
 # with Ctrl held a Tab makes Ctrl+Tab, with Tab held Studio sends Ctrl+PageDown/PageUp.
-ALLOWED = {"Tab":("off", "tabs"), "Wheel":MODES, "Ctrl":MODES, "Shift":MODES[:-1], "Alt":MODES[:-1]}
+# A mode that sends keys is offered only where the held key does not change its meaning:
+# with Ctrl a wheel step already zooms and Z or Y completes undo and redo, with Shift a wheel step scrolls sideways.
+BASIC = MODES[:6]
+ALLOWED = {"Tab":("off", "tabs"), "Wheel":MODES, "Ctrl":(*BASIC, "tabs", "zoom", "undo"),
+           "Shift":(*BASIC, "hscroll"), "Alt":BASIC}
 VK_TAB, VK_SHIFT, VK_CONTROL, VK_PRIOR, VK_NEXT = 0x09, 0x10, 0x11, 0x21, 0x22
+VK_SPACE, VK_LEFT, VK_RIGHT, VK_0, VK_Y, VK_Z, VK_LWIN = 0x20, 0x25, 0x27, 0x30, 0x59, 0x5A, 0x5B
+EXTENDED = (VK_PRIOR, VK_NEXT, VK_LEFT, VK_RIGHT, VK_LWIN)
+WHEEL, HWHEEL, NOTCH = 0x0800, 0x1000, 120
 VOLUME = {0xEA:-1, 0xE2:0, 0xE9:1}
 MOD_VK = {"Shift":0x10, "Ctrl":0x11, "Alt":0x12, "Tab":0x09}
 MENU_IDLE = 8  # seconds until the wheel on its own goes back to plain volume
@@ -28,9 +40,13 @@ class KeyInput(c.Structure):
     _fields_ = [("vk",w.WORD), ("scan",w.WORD), ("flags",w.DWORD), ("time",w.DWORD), ("extra",c.c_size_t)]
 
 
+class MouseInput(c.Structure):
+    _fields_ = [("x",w.LONG), ("y",w.LONG), ("data",c.c_int32), ("flags",w.DWORD), ("time",w.DWORD), ("extra",c.c_size_t)]
+
+
 class Input(c.Structure):
     class Data(c.Union):
-        _fields_ = [("key",KeyInput), ("size",c.c_byte * 32)]
+        _fields_ = [("key",KeyInput), ("mouse",MouseInput), ("size",c.c_byte * 32)]
     _anonymous_ = ("data",)
     _fields_ = [("kind",w.DWORD), ("data",Data)]
 
@@ -59,17 +75,22 @@ class StudioDial:
         self.arm_failed = 0      # when reserving the bare keys last failed
         self.pending = {}
         self.menu = {}
+        self.enabled = MENU_DEFAULT   # the functions offered by the menu mode
         self.connected = lambda: True  # set by the application: is a KD98 plugged in
 
     def menu_items(self, name):
         # Plain volume is a menu entry only for the wheel on its own: with a
         # modifier held, releasing the modifier already gives volume back.
-        return tuple(mode for mode in MENU if (name == "Wheel" if mode == "volume" else mode in ALLOWED[name]))
+        items = tuple(mode for mode in self.enabled if (name == "Wheel" if mode == "volume" else mode in ALLOWED[name]))
+        return items or ("light",)
 
     def current(self, name):
         """The function a turn of the wheel runs for this modifier."""
         mode = self.settings.get(name)
-        return self.menu_items(name)[self.menu.get(name, 0)] if mode == "menu" else mode
+        if mode != "menu":
+            return mode
+        items = self.menu_items(name)
+        return items[self.menu.get(name, 0) % len(items)]
 
     def release(self):
         # Must run on the Windows message thread that reserved the keys.
@@ -145,13 +166,25 @@ class StudioDial:
         menu = {name: self.current(name) for name, mode in self.settings.items() if mode == "menu"}
         return {"modes": dict(self.settings), "menu": menu, "armed": self.armed, "last": self.last, "error": self.error}
 
+    def export(self):
+        """Settings as they are saved: the modes, and the menu list when it is not the default one."""
+        return {**self.settings, **({"menu": list(self.enabled)} if self.enabled != MENU_DEFAULT else {})}
+
     def configure(self, settings):
-        if not isinstance(settings, dict) or set(settings) - MODS.keys() or any(
+        if not isinstance(settings, dict):
+            raise ValueError("Неизвестный режим колеса.")
+        settings = dict(settings)
+        enabled = settings.pop("menu", MENU_DEFAULT)
+        if (not isinstance(enabled, (list, tuple)) or not enabled or len(set(map(str, enabled))) != len(enabled)
+                or any(item not in MENU for item in enabled)):
+            raise ValueError("Список функций меню колеса задан неверно.")
+        if set(settings) - MODS.keys() or any(
                 not isinstance(mode, str) or mode not in MODES for mode in settings.values()):
             raise ValueError("Неизвестный режим колеса.")
         if any(mode not in ALLOWED[name] for name, mode in settings.items()):
             raise ValueError("Этот режим недоступен для выбранной клавиши.")
         self.settings = {k:v for k,v in settings.items() if v != "off"}
+        self.enabled = tuple(mode for mode in MENU if mode in enabled)
         self.down = None
         self.error = self.last = ""
         self.menu = {name: index for name, index in self.menu.items() if self.settings.get(name) == "menu"}
@@ -210,23 +243,24 @@ class StudioDial:
                 if now-self.pressed < .30:
                     return
                 self.pressed = now
-                self.menu[name] = (self.menu.get(name, 0) + 1) % len(items)
+                self.menu[name] = (self.menu.get(name, 0) % len(items) + 1) % len(items)
                 text = "Колесо · " + MENU_NAMES[items[self.menu[name]]]
                 self.last, self.error = LABELS.get(name, name) + " · " + text, ""
                 self.notify(text, None)
                 self.arm(name)  # plain volume keeps only the press reserved
                 return
-            mode = items[self.menu.get(name, 0)]
+            mode = items[self.menu.get(name, 0) % len(items)]
             if mode == "volume":
                 return
-        limit = .30 if mode in ("music","scenes") or direction == 0 else .06 if mode == "tabs" else .035
+        limit = (.30 if mode in ("music","scenes","desktops") or direction == 0 else .1 if mode in ("seek","undo")
+                 else .06 if mode == "tabs" else .035)
         if now - (self.previous if direction else self.pressed) < limit:
             return
         if direction:
             self.previous = now
         else:
             self.pressed = now
-        if mode in ("music", "tabs"):
+        if mode in SENDING:
             # WM_APPCOMMAND has to be sent from the thread that owns the window.
             self.run(name, mode, direction, window)
         else:
@@ -244,17 +278,49 @@ class StudioDial:
         except (ValueError,RuntimeError,OSError) as exc:
             self.error = str(exc)
 
-    def send_keys(self, keys):
-        """Press and release the given virtual keys as one uninterrupted batch."""
-        events = [(vk, 0) for vk in keys] + [(vk, 2) for vk in reversed(keys)]
-        batch = (Input * len(events))(*(
-            Input(1, Input.Data(key=KeyInput(vk, 0, flags | (1 if vk in (VK_PRIOR, VK_NEXT) else 0), 0, 0)))
-            for vk, flags in events))
+    def send_keys(self, keys, wheel=0, sideways=False):
+        """Press the given virtual keys, turn the mouse wheel if asked, release: one uninterrupted batch."""
+        def key(vk, flags):
+            return Input(1, Input.Data(key=KeyInput(vk, 0, flags | (1 if vk in EXTENDED else 0), 0, 0)))
+        events = [key(vk, 0) for vk in keys]
+        if wheel:
+            events.append(Input(0, Input.Data(mouse=MouseInput(0, 0, wheel*NOTCH, HWHEEL if sideways else WHEEL, 0, 0))))
+        events += [key(vk, 2) for vk in reversed(keys)]
+        batch = (Input * len(events))(*events)
         if self.user.SendInput(len(batch), batch, c.sizeof(Input)) != len(batch):
-            raise OSError("Windows не приняла переключение вкладки.")
+            raise OSError("Windows не приняла команду колеса.")
+
+    def send_action(self, mode, direction):
+        """The modes that act on the active window. Returns the text of the hint."""
+        ctrl = [] if self.armed == "Ctrl" else [VK_CONTROL]  # a held Ctrl is already part of the shortcut
+        if mode == "zoom":
+            if not direction:
+                self.send_keys([*ctrl, VK_0])
+                return "Масштаб 100%"
+            self.send_keys(ctrl, wheel=direction)
+            return "Крупнее" if direction > 0 else "Мельче"
+        if mode == "hscroll":
+            if direction:
+                # With Shift held programs read an ordinary wheel step as a sideways one.
+                self.send_keys([], wheel=-direction if self.armed == "Shift" else direction, sideways=self.armed != "Shift")
+            return "Вправо" if direction > 0 else "Влево" if direction else "Прокрутка вбок"
+        if mode == "seek":
+            self.send_keys([VK_RIGHT if direction > 0 else VK_LEFT if direction else VK_SPACE])
+            return "Вперёд" if direction > 0 else "Назад" if direction else "Пуск / пауза"
+        if mode == "undo":
+            if direction:
+                self.send_keys([*ctrl, VK_Y if direction > 0 else VK_Z])
+            return "Повторить" if direction > 0 else "Отменить" if direction else "Отмена и повтор"
+        if direction:
+            self.send_keys([VK_CONTROL, VK_LWIN, VK_RIGHT if direction > 0 else VK_LEFT])
+            return "Следующий рабочий стол" if direction > 0 else "Предыдущий рабочий стол"
+        self.send_keys([VK_LWIN, VK_TAB])
+        return "Все окна"
 
     def apply(self, mode, direction, window):
         app = self.studio
+        if mode in ("zoom", "hscroll", "seek", "undo", "desktops"):
+            return self.send_action(mode, direction)
         if mode == "tabs":
             if not direction:
                 return "Вкладки"

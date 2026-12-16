@@ -394,5 +394,86 @@ with patch("studio_dial.c.WinDLL", create=True):
     dial.modifier("ControlLeft",True); click(dial,MUTE,0); dial.tick()
     assert dial.describe()["menu"] == {"Ctrl":"scenes"}
 
-print("PASS: wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
+# Functions for the active window: zoom, sideways scroll, seek, undo and redo, virtual desktops.
+with patch("studio_dial.c.WinDLL", create=True):
+    C, W, L, R = studio_dial.VK_CONTROL, studio_dial.VK_LWIN, studio_dial.VK_LEFT, studio_dial.VK_RIGHT
+    def sent(dial):
+        calls = [(call.args[0], call.kwargs) for call in dial.send_keys.call_args_list]
+        dial.send_keys.reset_mock()
+        return calls
+    def fresh(settings):
+        dial = dial_for(settings)
+        dial.send_keys = Mock()
+        dial.tick()
+        return dial
+    def turn(dial, *steps):
+        for key, direction in steps:
+            dial.previous = dial.pressed = 0
+            click(dial, key, direction)
+    dial = fresh({"Wheel":"zoom"})
+    turn(dial, (UP,1), (DOWN,-1), (MUTE,0))
+    assert sent(dial) == [([C],{"wheel":1}), ([C],{"wheel":-1}), ([C,0x30],{})] and dial.last == "Колесо · Масштаб 100%"
+    dial = fresh({"Wheel":"hscroll"})
+    turn(dial, (UP,1), (DOWN,-1), (MUTE,0))
+    assert sent(dial) == [([],{"wheel":1,"sideways":True}), ([],{"wheel":-1,"sideways":True})]
+    dial = fresh({"Wheel":"seek"})
+    turn(dial, (UP,1), (DOWN,-1), (MUTE,0))
+    assert sent(dial) == [([R],{}), ([L],{}), ([0x20],{})]
+    dial = fresh({"Wheel":"undo"})
+    turn(dial, (UP,1), (DOWN,-1), (MUTE,0))
+    assert sent(dial) == [([C,0x59],{}), ([C,0x5A],{})] and dial.last == "Колесо · Отмена и повтор"
+    dial = fresh({"Wheel":"desktops"})
+    turn(dial, (UP,1), (DOWN,-1), (MUTE,0))
+    assert sent(dial) == [([C,W,R],{}), ([C,W,L],{}), ([W,0x09],{})]
+    dial.report(1,UP); dial.hotkey(1,HOTKEY[1]); dial.report(1,RELEASED)
+    dial.report(1,UP); dial.hotkey(1,HOTKEY[1]); dial.report(1,RELEASED)
+    assert len(sent(dial)) == 1                              # a fast spin moves one desktop, not several
+    # A held modifier is already part of the shortcut and is never pressed a second time.
+    dial = fresh({"Ctrl":"zoom", "Shift":"hscroll"})
+    dial.modifier("ControlLeft",True); turn(dial, (UP,1), (MUTE,0))
+    assert sent(dial) == [([],{"wheel":1}), ([0x30],{})]
+    dial.modifier("ControlLeft",False); dial.modifier("ShiftLeft",True); turn(dial, (UP,1))
+    assert sent(dial) == [([],{"wheel":-1,"sideways":False})]   # Shift + wheel down is a step to the right
+    dial.modifier("ShiftLeft",False); dial.configure({"Ctrl":"undo"})
+    dial.send_keys = Mock(); dial.modifier("ControlLeft",True); turn(dial, (DOWN,-1))
+    assert sent(dial) == [([0x5A],{})]
+    dial.stop()
+    # Each mode is offered only where the held key does not change what it sends.
+    for bad in ({"Alt":"zoom"}, {"Shift":"undo"}, {"Shift":"tabs"}, {"Ctrl":"hscroll"}, {"Ctrl":"seek"}, {"Alt":"desktops"}, {"Tab":"zoom"}):
+        try:
+            dial_for(bad)
+            raise AssertionError(f"{bad} must be refused")
+        except ValueError:
+            pass
+    # The menu cycles through the chosen functions only; the list is validated and saved when it is not the default.
+    dial = fresh({"Wheel":"menu"})
+    assert dial.export() == {"Wheel":"menu"} and dial.menu_items("Wheel") == ("volume","light","scenes","tabs","music")
+    dial.configure({"Wheel":"menu", "Ctrl":"menu", "menu":["zoom","volume","undo","seek"]})
+    assert dial.export() == {"Wheel":"menu", "Ctrl":"menu", "menu":["volume","zoom","seek","undo"]}
+    assert dial.menu_items("Wheel") == ("volume","zoom","seek","undo") and dial.menu_items("Ctrl") == ("zoom","undo")
+    dial.configure({"Alt":"menu", "menu":["zoom"]})
+    assert dial.menu_items("Alt") == ("light",)               # nothing chosen fits Alt: brightness is the fallback
+    dial.menu = {"Wheel":4}; dial.configure({"Wheel":"menu", "menu":["volume","zoom"]})
+    assert dial.current("Wheel") in ("volume","zoom")         # a shorter list never leaves the position out of range
+    for bad in ([], ["light","light"], ["off"], ["menu"], "light", [1]):
+        try:
+            dial.configure({"Wheel":"menu", "menu":bad})
+            raise AssertionError(f"menu {bad!r} must be refused")
+        except ValueError:
+            pass
+    dial.stop()
+    # The real batch: keys down, one wheel step, keys up in reverse order.
+    dial = dial_for({"Wheel":"zoom"})
+    dial.user.SendInput.return_value = 3
+    dial.send_keys([C], wheel=-1)
+    count, batch, size = dial.user.SendInput.call_args.args
+    assert count == 3 and [item.kind for item in batch] == [1,0,1]
+    assert (batch[0].key.vk, batch[0].key.flags, batch[2].key.vk, batch[2].key.flags) == (C,0,C,2)
+    assert (batch[1].mouse.data, batch[1].mouse.flags) == (-120, 0x0800)
+    dial.user.SendInput.return_value = 1
+    dial.send_keys([], wheel=1, sideways=True)
+    assert dial.user.SendInput.call_args.args[1][0].mouse.flags == 0x1000
+    dial.stop()
+
+print("PASS: zoom, sideways scroll, seek, undo, desktops, menu list; wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
       "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

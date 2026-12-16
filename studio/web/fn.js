@@ -241,9 +241,20 @@
     scenes:["Сменить сцену","Листать избранное (от двух сцен) или все   ·   Нажатие — пауза"],
     timeline:["Позиция в сцене","Назад / вперёд на 0,25 с   ·   Нажатие — пауза"],
     menu:["Меню функций","Поворот — текущая функция   ·   Нажатие — следующая, название появится на экране"],
-    tabs:["Вкладки","Предыдущая / следующая вкладка в активном окне"]
+    tabs:["Вкладки","Предыдущая / следующая вкладка в активном окне"],
+    zoom:["Масштаб","Мельче / крупнее в активном окне   ·   Нажатие — 100%"],
+    hscroll:["Прокрутка вбок","Влево / вправо под курсором: таблицы, монтаж, широкие страницы"],
+    seek:["Перемотка","Стрелки влево / вправо в активном окне: видео, плеер   ·   Нажатие — пробел, пуск / пауза"],
+    undo:["Отмена и повтор","Назад — отменить (Ctrl+Z), вперёд — повторить (Ctrl+Y)"],
+    desktops:["Рабочие столы","Предыдущий / следующий рабочий стол Windows   ·   Нажатие — все окна"]
   };
-  const allowed = name => name === "Tab" ? ["off","tabs"] : Object.keys(modes).filter(mode => mode !== "tabs" || name === "Ctrl" || name === "Wheel");
+  // Mirrors ALLOWED in studio_dial.py: a mode that sends keys is offered only where the held key does not change its meaning.
+  const basic = ["off","light","music","timeline","scenes","menu"];
+  const rows = {Wheel:Object.keys(modes), Ctrl:[...basic,"tabs","zoom","undo"], Shift:[...basic,"hscroll"], Alt:basic, Tab:["off","tabs"]};
+  const allowed = name => rows[name];
+  const menuNames = {volume:"Громкость",light:"Яркость RGB",scenes:"Сцены",tabs:"Вкладки",music:"Музыка",zoom:"Масштаб",
+    hscroll:"Прокрутка вбок",seek:"Перемотка",undo:"Отмена и повтор",desktops:"Рабочие столы"};
+  const menuDefault = ["volume","light","scenes","tabs","music"];
   const presets = {
     print:["Print Screen",{kind:"key",code:70}],
     calc:["Калькулятор",{kind:"media",usage:402}],
@@ -275,18 +286,32 @@
           ? "   ·   Пока режим включён, клавиши громкости других устройств не работают" +
             (field.value === "menu" ? " (в пункте «Громкость» — только их Mute)" : "") : "");
         hint.hidden = !hint.textContent;
+        showMenu();
       };
       row.append(key,field,hint);
       panel.append(row);
     }
+    // What the menu mode cycles through. Shown only while some row uses the menu.
+    const menu = $("dial-menu"), boxes = {};
+    menu.replaceChildren(Object.assign(document.createElement("span"),{textContent:"В меню функций:"}));
+    for (const [value,title] of Object.entries(menuNames)) {
+      const chip = document.createElement("label");
+      const box = boxes[value] = Object.assign(document.createElement("input"),{type:"checkbox"});
+      box.dataset.dialMenu = value;
+      chip.append(box,title);
+      menu.append(chip);
+    }
+    function showMenu() { menu.hidden = !Object.values(fields).some(field => field.value === "menu"); }
     function fill(values) {
+      const chosen = values.menu || menuDefault;
+      for (const [value,box] of Object.entries(boxes)) box.checked = chosen.includes(value);
       for (const [name,field] of Object.entries(fields)) {
         field.value = values[name] || "off";
         field.onchange();
       }
     }
     function describe(values) {
-      const active = Object.entries(values || {}).filter(([,mode]) => mode && mode !== "off")
+      const active = Object.entries(values || {}).filter(([name,mode]) => name !== "menu" && mode && mode !== "off")
         .map(([name,mode]) => (name === "Wheel" ? "колесо без клавиш" : name) + " — " + modes[mode][0].toLowerCase());
       return active.length ? "Сейчас работает: " + active.join(", ") + "." : "Все режимы колеса отключены. Колесо меняет только громкость.";
     }
@@ -298,6 +323,9 @@
     };
     const save = async () => {
       const dial = Object.fromEntries(Object.entries(fields).map(([name,field]) => [name,field.value]));
+      const chosen = Object.keys(boxes).filter(value => boxes[value].checked);
+      if (!chosen.length) { $("dial-status").textContent = "Оставь в меню хотя бы одну функцию."; return; }
+      if (chosen.join() !== menuDefault.join()) dial.menu = chosen;
       snapshot = await api("keymap-dial",{dial});
       fill(snapshot.bindings.dial || {});
       $("dial-status").textContent = describe(snapshot.bindings.dial);

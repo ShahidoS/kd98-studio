@@ -30,16 +30,21 @@ class FakeUsb:
         if LOG.with_suffix(".busy").exists():
             raise device.DeviceError("HID занят. Закрой другие программы подсветки и повтори проверку.")
         self.last = None
+        self.pages = []
         yield self
 
     def write(self, payload):
         self.last = bytes(payload)
+        self.pages = (self.pages + [self.last])[-11:]
         with LOG.open("a", encoding="ascii") as log:
             log.write(self.last.hex() + "\n")
 
     def read(self):
         reply = bytearray(self.last)
         reply[3] = 0xFF if LOG.with_suffix(".nak").exists() and reply[1] == 0x02 else 1
+        if reply[:2] == b"\x04\x02" and len(self.pages) == 11 and self.pages[0][:2] in (b"\x04\x27", b"\x04\x11"):
+            # Commit of a key-map layer: like the KD98, answer with the sum of the nine pages received.
+            reply[4:8] = sum(map(sum, self.pages[1:10])).to_bytes(4, "little")
         return bytes(reply)
 
 

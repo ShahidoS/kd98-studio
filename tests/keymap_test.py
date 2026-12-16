@@ -71,6 +71,7 @@ class FakeUsb:
     def __init__(self, faults=None, connect_error=None):
         self.faults, self.connect_error = faults or {}, connect_error
         self.writes, self.opened, self.closed = [], 0, 0
+        self.damage = 0   # what a page lost on the way does to the sum the keyboard reports
 
     def __call__(self):
         return self
@@ -101,6 +102,8 @@ class FakeUsb:
             return fault(request)
         reply = bytearray(request)
         reply[3] = 1 if request[1] in (0x02, 0xF0) else 0
+        if request[:2] == b"\x04\x02":   # commit: the sum of the nine pages that came before it
+            reply[4:8] = (sum(map(sum, self.writes[-10:-1])) + self.damage).to_bytes(4, "little")
         return bytes(reply)
 
 
@@ -325,6 +328,19 @@ with tempfile.TemporaryDirectory() as folder:
             worker.join(5)
         assert outcome and outcome[0]["written"] and app.keymap.data["fn"] == {"62": CALC}
         assert not app.keymap_writing.locked()
+
+# The keyboard reports the sum of the table it received. A mismatch stops the write before apply.
+with patch("keymap.time.sleep"):
+    usb = FakeUsb()
+    assert write_layer("fn", {"62":{"kind":"media","usage":402}, "47":{"kind":"key","code":70}}, transport=usb)["written"]
+
+    usb = FakeUsb(); usb.damage = -0x46
+    try:
+        write_layer("fn", {"62":{"kind":"media","usage":402}, "47":{"kind":"key","code":70}}, transport=usb)
+        raise AssertionError("a damaged table must not be reported as written")
+    except WriteError as error:
+        assert error.stage == "commit" and "0197 вместо 01DD" in str(error), str(error)
+    assert usb.writes[-1][:2] == b"\x04\x02"                 # apply was never sent
 
 print("PASS: Fn+J and Fn+P bytes, slot bounds, transaction order, rejected ACKs, dry run, draft recovery, "
       "stale and repeated confirmations, Base and empty-layer consent, RGB resume.")

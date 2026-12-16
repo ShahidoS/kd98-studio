@@ -179,7 +179,15 @@ async function setupAndFn({cdp,evaluate,click,state}) {
   // Fn editor.
   await click("#fn-button");
   await until(() => evaluate("document.querySelector('#fn-dialog').open"));
-  assert.equal(await evaluate("document.querySelectorAll('#fn-list button').length"),2);
+  assert.equal(await evaluate("document.querySelectorAll('#fn-list .fn-item').length"),2);
+  // The cross removes a binding from the draft without selecting the key first, and it can be put back.
+  const listed = (await keymap()).bindings.fn;
+  await evaluate("document.querySelector('#fn-list .fn-drop').click()");
+  await until(async () => Object.keys((await keymap()).bindings.fn).length === 1);
+  await until(() => evaluate("document.querySelectorAll('#fn-list .fn-item').length === 1"));
+  for (const [hw,action] of Object.entries(listed)) await api("keymap-bind",{layer:"fn",hw_index:Number(hw),action});
+  await click(".fn-close-row button"); await click("#fn-button");
+  await until(() => evaluate("document.querySelectorAll('#fn-list .fn-item').length === 2"));
   await fits("#fn-dialog",["#fn-write","#fn-dry","#fn-clear-layer","#fn-layer",".fn-close-row button"]);
   await cdp("Input.dispatchKeyEvent",{type:"rawKeyDown",code:"KeyS",key:"s",windowsVirtualKeyCode:83});
   await cdp("Input.dispatchKeyEvent",{type:"keyUp",code:"KeyS",key:"s",windowsVirtualKeyCode:83});

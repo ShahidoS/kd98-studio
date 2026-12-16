@@ -7,7 +7,7 @@ Transaction (64-byte HID feature payloads, report ID 0 prepended by WindowsUsb):
   04 18                         begin
   04 OP 00 00 00 00 00 00 09 00  OP=0x11 Base, OP=0x27 Fn; COUNT=9
   <nine 64-byte data pages>     576-byte table, ends with AA 55
-  04 02                         commit
+  04 02                         commit; the reply holds the byte sum of the table as received
   04 F0                         apply (acked)
 
 Table: 144 slots × 4 bytes. Slot index matches layout hw_index (1-based).
@@ -434,7 +434,12 @@ def write_layer(layer: str, bindings: dict, *, dry_run: bool = False, transport=
                 stage = f"page {i + 1}/{PACKETS}"
                 _exchange(usb, table[i * 64:(i + 1) * 64], ack=False)
             stage = "commit"
-            _exchange(usb, _packet(OP_COMMIT))
+            reply = _exchange(usb, _packet(OP_COMMIT))
+            # The commit reply carries the sum of the table the keyboard received. A table that
+            # arrived damaged is acknowledged all the same and then switches the whole layer off.
+            received, sent = int.from_bytes(reply[4:8], "little"), sum(table)
+            if received not in (sent, sent & 0xFFFF):
+                raise DeviceError(f"Таблица дошла до KD98 с ошибкой: сумма {received:04X} вместо {sent:04X}.")
             stage = "apply"
             _exchange(usb, _packet(OP_APPLY), ack=True)
     except (DeviceError, OSError) as error:

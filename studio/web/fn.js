@@ -93,7 +93,22 @@
       chip.textContent = (layer === "fn" ? "Fn + " : "") + key.label + " → " + actionLabel(action);
       chip.title = "Изменить назначение";
       chip.onclick = () => board.querySelector('[data-hw="' + key.hw_index + '"]').click();
-      list.append(chip);
+      // Removing needs no selection on the board first.
+      const drop = document.createElement("button");
+      drop.className = "fn-drop";
+      drop.textContent = "×";
+      drop.title = "Убрать это назначение из черновика";
+      drop.setAttribute("aria-label", "Убрать " + chip.textContent);
+      drop.onclick = () => changeDraft("keymap-bind", {layer, hw_index:key.hw_index, action:{kind:"default"}});
+      const item = document.createElement("span");
+      item.className = "fn-item";
+      item.append(chip, drop);
+      list.append(item);
+    }
+    if (list.childElementCount) {
+      const note = document.createElement("small");
+      note.textContent = "× убирает назначение. После правок нажми «Записать» — без этого клавиатура останется прежней.";
+      list.append(note);
     }
     if (!list.childElementCount) list.textContent = "Пустой слой · выбери клавишу на схеме";
     $("fn-log").textContent = "";
@@ -401,7 +416,7 @@
       cap.textContent = "Fn + " + key.label;
       const title = document.createElement("span");
       title.textContent = old ? actionLabel(old) : presets[choice][0];
-      if (old) label.title = "Есть в черновике. Изменить можно в «Fn-клавиши».";
+      if (old) { label.title = "Уже назначено. Изменить или убрать можно кнопкой «Fn-клавиши»."; title.textContent += " · уже назначено, убрать — в «Fn-клавиши»"; }
       label.append(check, cap, title);
       combos.append(label);
     }

@@ -448,3 +448,7 @@ summary::-webkit-details-marker { display: none; }
 #dial-menu {display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:9px 0;font-size:12px;color:#b0c0ce}
 #dial-menu[hidden] {display:none}
 #dial-menu label {display:inline-flex;align-items:center;gap:5px;border:1px solid #313d47;border-radius:999px;padding:4px 10px;background:#12191f;cursor:pointer}
+#fn-list .fn-item {display:inline-flex;gap:1px}
+#fn-list .fn-item button:first-child {border-radius:6px 0 0 6px}
+#fn-list .fn-drop {border-radius:0 6px 6px 0;padding:6px 8px;color:#ffb4a8}
+#fn-list small {flex-basis:100%;color:#8fa3b3}

@@ -326,6 +326,24 @@ async function test() {
   assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,29);
   await click('[data-scene="boreal-light"]');
   await until(async () => (await state()).usbFps === 60);
+  // Keyboard memory: asked first, then the stock light-mode and colour tables go out and are confirmed.
+  await evaluate("window.asked=[];window.answer=false;window.confirm=text=>{window.asked.push(text);return window.answer};true");
+  const sent = () => fs.existsSync(usbLog) ? fs.readFileSync(usbLog,"utf8").trim().split(/\r?\n/).filter(Boolean) : [];
+  const beforeSave = sent().length;
+  await click('[data-pro="onboard"]');
+  await until(() => evaluate("window.asked.length === 1"));
+  assert.match(await evaluate("window.asked[0]"),/в память клавиатуры/);
+  assert.equal(sent().slice(beforeSave).filter(report => /^04(13|23)/.test(report)).length,0);   // "no" sends nothing
+  await evaluate("window.answer=true");
+  await click('[data-pro="onboard"]');
+  await until(() => evaluate("/подтвердила/.test(document.querySelector('#pro-dialog-body').textContent)"),15000);
+  const saved = sent().slice(beforeSave);
+  assert.deepEqual(saved.filter(report => /^04(13|23)/.test(report)).map(report => report.slice(0,4)),["0413","0423"]);
+  assert.equal(saved.find(report => report.startsWith("80")).slice(28,32),"aa55");
+  const unasked = await fetch(base + "/api/onboard",{method:"POST",headers:{"Content-Type":"application/json","X-KD98-Token":original.token},body:"{}"});
+  assert.equal(unasked.ok,false);                                                               // no consent, no write
+  await click('[data-pro="dialog-close"]');
+
   // Indicators: off by default, saved through the dialog, wrong values refused by the server.
   assert.deepEqual(original.overlay,{caps:false,layout:false,mic:false,volume:false,load:false,idleMinutes:0});
   await click('[data-pro="overlay"]');

@@ -26,7 +26,7 @@ from catalog import CATALOG
 from compositor import active_condition, clamp, linear, srgb
 from desktop import DesktopCapture
 from effect_schema import BINDINGS, CONDITIONS, LIMITS
-from geometry import DEVICE_LAYOUT, LIGHTS, POSITIONS, SMART
+from geometry import DEVICE_LAYOUT, LIGHTS, POSITIONS, SMART, device_frame
 from inputs import BOMB_SECONDS, WindowsState, game_signal
 from overlay import Overlay, normalize as normalize_overlay
 from keys import CODE_TO_KEY
@@ -37,7 +37,7 @@ from tray import Tray
 from studio_dial import StudioDial
 from osd import Osd
 from device import DeviceError
-from keymap import KeymapStore, WriteError, probe_device, write_layer, revision
+from keymap import KeymapStore, WriteError, probe_device, write_layer, write_onboard, revision
 
 
 HID_RELEASE_TIMEOUT = 3
@@ -469,6 +469,42 @@ class Studio:
             self.raw.start()
             self.raw_on = True
 
+    def save_onboard(self, data):
+        """Store the first frame of the selected scene in the keyboard's own memory."""
+        if not isinstance(data, dict) or data.get("confirm") is not True:
+            raise ValueError("Сохранение заменяет подсветку в памяти клавиатуры. Нужно подтверждение.")
+        if not self.keymap_writing.acquire(blocking=False):
+            raise ValueError("Запись на клавиатуру уже идёт. Дождись результата.")
+        try:
+            with self.output_guard:
+                with self.condition:
+                    scene = self.projects[self.manual_active]
+                frame = device_frame(Renderer(scene).render(0, (), 0))
+                resume = self.output.requested
+                self.usb(False)
+                result = None
+                try:
+                    if not self.output.bus_guard.acquire(timeout=HID_RELEASE_TIMEOUT):
+                        raise WriteError("connect", "RGB ещё занимает HID. На клавиатуру ничего не отправлено. Повтори позже.")
+                    try:
+                        if STREAM_SETTLE and self.output.sent:
+                            time.sleep(max(0., STREAM_SETTLE - (time.monotonic() - self.output.sent[-1][0])))
+                        result = write_onboard(frame)
+                    finally:
+                        self.output.bus_guard.release()
+                finally:
+                    if resume:
+                        if result is not None:
+                            time.sleep(RESUME_DELAY)
+                        try:
+                            self.usb(True)
+                        except (OSError, RuntimeError, ValueError):
+                            if result is not None:
+                                result["rgbResumed"] = False
+                return {**result, "scene": scene["name"]}
+        finally:
+            self.keymap_writing.release()
+
     def keymap_request(self, path, data):
         if not isinstance(data, dict):
             raise ValueError("Ожидался объект JSON.")
@@ -860,6 +896,8 @@ class Handler(BaseHTTPRequestHandler):
                 app.set_rules(data.get("rules"))
             elif path == "/api/overlay":
                 app.set_overlay(data.get("overlay"))
+            elif path == "/api/onboard":
+                return self.respond(200, app.save_onboard(data))
             elif path == "/api/compare":
                 with app.condition:
                     scene = app.projects[app.manual_active]

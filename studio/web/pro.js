@@ -453,6 +453,17 @@ async function proAction(name,button,event) {
     for (const input of $("pro-dialog-body").querySelectorAll("[data-overlay]")) next[input.dataset.overlay]=input.checked;
     overlay=(await post("overlay",{overlay:next})).overlay;
   }
+  if (name==="onboard") {
+    if (!confirm(`Сохранить сцену «${scene.name}» в память клавиатуры?\n\nОна заменит подсветку, которую клавиатура показывает сама: без Studio и до запуска Windows. `+
+      "Сохраняется один неподвижный кадр — начало сцены. Запись занимает около десяти секунд, подсветка вернётся сама.")) return;
+    openDialog("<h2>Память клавиатуры</h2><p>Сохраняю, подожди около десяти секунд…</p>");
+    try {
+      const result=await post("onboard",{confirm:true});
+      openDialog(`<h2>Память клавиатуры</h2><p>Сцена «${result.scene}» сохранена в клавиатуре: ${result.keys} клавиш. `+
+        "Клавиатура подтвердила, что получила данные без ошибок.</p><small class=\"pro-hint\">Пока Studio передаёт подсветку, видна её картинка. Сохранённую клавиатура показывает, когда Studio закрыта или RGB выключен.</small>");
+    } catch (error) { openDialog(`<h2>Память клавиатуры</h2><p>Не сохранено. ${error.message}</p>`); }
+    return;
+  }
   if (name==="save-rules") rules=(await post("rules",{rules:JSON.parse($("pro-json").value)})).rules;
   if (name==="save-conditions") {
     const value=JSON.parse($("pro-json").value);

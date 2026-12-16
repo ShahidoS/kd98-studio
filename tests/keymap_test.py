@@ -102,8 +102,9 @@ class FakeUsb:
             return fault(request)
         reply = bytearray(request)
         reply[3] = 1 if request[1] in (0x02, 0xF0) else 0
-        if request[:2] == b"\x04\x02":   # commit: the sum of the nine pages that came before it
-            reply[4:8] = (sum(map(sum, self.writes[-10:-1])) + self.damage).to_bytes(4, "little")
+        if request[:2] == b"\x04\x02":   # commit: the sum of the pages announced by the command before them
+            pages = next((w[8] for w in reversed(self.writes[:-1]) if w[0] == 4 and w[1] in (0x11, 0x27, 0x13, 0x23) and w[8]), 9)
+            reply[4:8] = (sum(map(sum, self.writes[-1-pages:-1])) + self.damage).to_bytes(4, "little")
         return bytes(reply)
 
 
@@ -349,6 +350,35 @@ with patch("keymap.time.sleep"):
     except WriteError as error:
         assert error.stage == "commit" and "0197 вместо 01DD" in str(error), str(error)
     assert usb.writes[-1][:2] == b"\x04\x02"                 # apply was never sent
+
+# Lighting stored in the keyboard: the per-key mode, then nine pages of [index R G B], each commit checked.
+from keymap import onboard_table, write_onboard
+from geometry import KEYS as _KEYS, device_frame as _device_frame
+_frame = _device_frame(bytes((10, 20, 30)) * len(_KEYS))
+_stored = onboard_table(_frame)
+_j = next(key["hw_index"] for key in _KEYS if key["code"] == "KeyJ")
+assert len(_stored) == 576 and _stored[574:] == b"\xAA\x55" and _stored[_j*4:_j*4+4] == bytes((_j, 10, 20, 30))
+assert sum(1 for i in range(0, 572, 4) if any(_stored[i+1:i+4])) == len(_KEYS)
+with patch("keymap.time.sleep"):
+    usb = FakeUsb()
+    assert write_onboard(_frame, transport=usb) == {"ok":True, "saved":True, "keys":len(_KEYS), "brightness":5}
+    ops = [w[:2].hex() for w in usb.writes if w[0] == 4 and w[1] in (0x18, 0x13, 0x23, 0x02, 0xF0)]
+    assert ops == ["0418","0413","0402","04f0","0418","0423","0402","04f0"], ops
+    mode = usb.writes[2]
+    assert (mode[0], mode[9], mode[14], mode[15]) == (0x80, 5, 0xAA, 0x55) and usb.writes[1][8] == 1 and usb.writes[6][8] == 9
+    assert b"".join(usb.writes[7:16]) == _stored
+    usb = FakeUsb(); usb.damage = 1
+    try:
+        write_onboard(_frame, transport=usb)
+        raise AssertionError("damaged lighting data must not be reported as saved")
+    except WriteError as error:
+        assert error.stage == "mode" and len(usb.writes) == 4      # stopped before apply and before the colours
+    for bad in (-1, 6, 2.5, True):
+        try:
+            write_onboard(_frame, brightness=bad, transport=FakeUsb())
+            raise AssertionError(f"brightness {bad!r} must be refused")
+        except ValueError:
+            pass
 
 print("PASS: Fn+J and Fn+P bytes, slot bounds, transaction order, rejected ACKs, dry run, draft recovery, "
       "stale and repeated confirmations, Base and empty-layer consent, RGB resume.")

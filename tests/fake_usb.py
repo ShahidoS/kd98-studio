@@ -42,9 +42,12 @@ class FakeUsb:
     def read(self):
         reply = bytearray(self.last)
         reply[3] = 0xFF if LOG.with_suffix(".nak").exists() and reply[1] == 0x02 else 1
-        if reply[:2] == b"\x04\x02" and len(self.pages) == 11 and self.pages[0][:2] in (b"\x04\x27", b"\x04\x11"):
-            # Commit of a key-map layer: like the KD98, answer with the sum of the nine pages received.
-            reply[4:8] = sum(map(sum, self.pages[1:10])).to_bytes(4, "little")
+        if reply[:2] == b"\x04\x02":
+            # Commit of a table: like the KD98, answer with the sum of the pages the command before them announced.
+            for back, page in enumerate(reversed(self.pages[:-1])):
+                if page[0] == 4 and page[1] in (0x11, 0x27, 0x13, 0x23) and page[8] == back:
+                    reply[4:8] = sum(map(sum, self.pages[-1-back:-1])).to_bytes(4, "little")
+                    break
         return bytes(reply)
 
 

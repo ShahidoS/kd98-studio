@@ -454,6 +454,58 @@ def write_layer(layer: str, bindings: dict, *, dry_run: bool = False, transport=
     return {"ok": True, "dryRun": False, "layer": layer, "packets": preview, "written": True}
 
 
+OP_LIGHT, OP_COLORS = 0x13, 0x23
+LIGHT_CUSTOM = 0x80        # the keyboard's own per-key mode ("Custom Light" in the stock program)
+LIGHT_LEVELS = 5           # brightness_max in the stock layouts/KD98-keyboard.xml
+
+
+def onboard_table(frame: bytes) -> bytes:
+    """The stored-lighting table from a stream frame: [index R G B] at 4 × index, AA 55 at the end."""
+    table = bytearray(TABLE_BYTES)
+    for offset in range(0, len(LIGHT_INDICES) * 4, 4):
+        index = frame[offset]
+        if index * 4 + 4 > TABLE_BYTES - 2:
+            raise ValueError("Индекс светодиода выходит за пределы таблицы.")
+        table[index * 4:index * 4 + 4] = frame[offset:offset + 4]
+    table[574], table[575] = 0xAA, 0x55
+    return bytes(table)
+
+
+def write_onboard(frame: bytes, *, brightness: int = LIGHT_LEVELS, transport=None) -> dict:
+    """Store one frame in the keyboard as its own lighting, shown without Studio and before Windows starts.
+
+    Stock sequence: 04 13 with the per-key mode, then 04 23 with nine pages of colours. Each commit
+    reply is compared with the sum of what was sent; nothing is retried.
+    """
+    if type(brightness) is not int or not 0 <= brightness <= LIGHT_LEVELS:
+        raise ValueError("Яркость подсветки в памяти клавиатуры задаётся от 0 до 5.")
+    mode = bytearray(REPORT_SIZE)
+    mode[0], mode[9], mode[14], mode[15] = LIGHT_CUSTOM, brightness, 0xAA, 0x55
+    table = onboard_table(frame)
+    stage = "connect"
+    try:
+        with (transport or WindowsUsb)().connect() as usb:
+            for name, op, pages in (("mode", OP_LIGHT, [bytes(mode)]),
+                                    ("colours", OP_COLORS, [table[i:i + 64] for i in range(0, TABLE_BYTES, 64)])):
+                stage = name
+                _exchange(usb, _packet(OP_BEGIN))
+                _exchange(usb, _packet(op, count=len(pages)))
+                for page in pages:
+                    _exchange(usb, page, ack=False)
+                reply = _exchange(usb, _packet(OP_COMMIT))
+                received, sent = int.from_bytes(reply[4:8], "little"), sum(map(sum, pages))
+                if received not in (sent, sent & 0xFFFF):
+                    raise DeviceError(f"Данные дошли до KD98 с ошибкой: сумма {received:04X} вместо {sent:04X}.")
+                _exchange(usb, _packet(OP_APPLY), ack=False)   # the stock program does not read this one back
+    except (DeviceError, OSError) as error:
+        if stage == "connect":
+            raise WriteError(stage, "HID занят или недоступен. На клавиатуру ничего не отправлено.") from error
+        detail = str(error) if isinstance(error, DeviceError) else "Связь с KD98 прервалась."
+        raise WriteError(stage, f"Сохранение остановлено на шаге «{stage}». {detail} "
+                                "Подсветка в памяти клавиатуры могла измениться частично. Автоматического повтора нет.") from error
+    return {"ok": True, "saved": True, "keys": len(LIGHT_INDICES), "brightness": brightness}
+
+
 def probe_device() -> dict:
     """Open KD98 command interface and report identity (no writes)."""
     usb = WindowsUsb()

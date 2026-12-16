@@ -85,7 +85,7 @@ async function test() {
     throw error;
   }
   assert.equal(await evaluate("document.querySelectorAll('.effect-menu-button').length"),93);
-  assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),15);
+  assert.equal(await evaluate("document.querySelectorAll('.scene-button').length"),31);
   assert.equal(await evaluate("document.querySelector('#color-mode').value"),"smooth");
   assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"),true);
   assert.equal(await evaluate("document.querySelector('.keyboard').getBoundingClientRect().width > 640"),true);
@@ -93,7 +93,7 @@ async function test() {
   const original = await state();
   assert.equal((await fetch(base + "/kd98-studio.ico")).ok,true);
   assert.equal(original.library.filter(scene => scene.tags.includes("90 FPS")).length,5);
-  assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,10);
+  assert.equal(original.library.filter(scene => scene.tags.includes("60 FPS")).length,26);
   await click('[data-scene="boreal-light"]');
   await until(async () => (await state()).usbFps === 60);
   await click('[data-pro="diagnostics"]');
@@ -149,7 +149,7 @@ async function test() {
     input.dispatchEvent(new Event('change'));
     return true;
   })()`);
-  await until(async () => (await state()).library.length === 17);
+  await until(async () => (await state()).library.length === original.library.length + 2);
   await until(() => evaluate("document.querySelector('#scene-name').value==='Шаблон эффектов'"));
   await click('[data-scene="editor-fixture"]');
   await until(() => evaluate("document.querySelector('#scene-name').value==='Световой контур'"));

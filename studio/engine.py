@@ -111,7 +111,7 @@ def normalize(scene):
     return result
 
 
-def defaults():
+def defaults(version=7):
     def layer(key, kind, name, **params):
         return {"id": key, "kind": kind, "name": name, "color_space": "rgb", **params}
 
@@ -122,7 +122,7 @@ def defaults():
             "settings": {"brightness": brightness}, "layers": list(layers),
         })
 
-    return [
+    scenes = [
         preset("spectral-turbine", "Спектральная турбина", 90, 2600,
             layer("rotor", "wave_spiral", "Ротор", cycles=2, color="#4818D9", color2="#FF387A",
                   palette=[{"pos": 0, "color": "#210C61"}, {"pos": .25, "color": "#4818D9"},
@@ -209,6 +209,123 @@ def defaults():
             layer("flash", "press", "Золотой свет под пальцами", color="#FFD997", color2="#FF7C59", life=450),
             layer("echo", "bounce", "Эхо вдоль ряда", color="#9B58F8", color2="#83CBFC", width=.9, life=1200)),
     ]
+    if version == 5:
+        return scenes
+
+    # Keep the original definitions available to identify unedited v5 scenes.
+    groups = ["Динамика"] * 5 + ["Атмосфера"] * 3 + ["Нажатия", "Атмосфера",
+              "Нажатия", "Атмосфера", "Нажатия", "Динамика", "Нажатия"]
+    for scene, group in zip(scenes, groups):
+        scene["tags"].insert(0, group)
+        # Leave headroom for overlapping highlights, especially on the fast presets.
+        for item in scene["layers"]:
+            if item["kind"] in ("scanner", "double_scanner", "radar", "water_caustics",
+                                "snow", "embers", "rain", "contour_chase", "wind_gust"):
+                item["opacity"] = round(item["opacity"] * .78)
+            if item["kind"] in ("kaleidoscope", "plasma", "wave_interference", "radar"):
+                item["cycles"] = max(1, item["cycles"] - 1)
+            if item["kind"] in ("press", "bounce", "reactive_fade", "reactive_sonar", "ripple"):
+                item["life"] = round(item["life"] * .8)
+            if item["kind"] == "wave_linear" and item["id"] in ("ambient", "street"):
+                item["color2"] = "#394077" if item["id"] == "ambient" else "#233974"
+    scenes[0]["duration"] = 3600
+    scenes[1]["duration"] = 3000
+    scenes[5]["layers"][1]["opacity"] = 86
+    scenes[7]["layers"][0]["palette"][1]["color"] = "#DA5071"
+
+    fresh = [
+        preset("desk-linen", "Тёплый стол", 60, 12000,
+            layer("paper", "gradient_shift", "Слоновая кость", color="#C98552", color2="#FFE3B5"),
+            layer("nav", "solid", "Навигация", scope="pick", targets=["arrows","modifiers"],color="#9BE4D0"),
+            layer("tap", "reactive_fade", "Отклик", color="#FFFFFF", color2="#FFA761", life=650),brightness=.48),
+        preset("night-coding", "Ночная смена", 60, 9500,
+            layer("ink", "wave_linear", "Чернила", angle=25, color="#101931", color2="#28577B"),
+            layer("tools", "solid", "Модификаторы", scope="pick", targets=["modifiers","arrows"], color="#B57640"),
+            layer("trace", "press", "Печать", color="#82F7D8", color2="#468FE1",life=580),brightness=.55),
+        preset("arena-mint", "Тактика · WASD", 60, 4400,
+            layer("base", "wave_diamond", "Графит",color="#0C1024",color2="#383561"),
+            layer("move", "solid", "Движение",scope="pick",targets=["wasd","arrows"],color="#54FFCE"),
+            layer("slots", "solid", "Быстрый доступ",scope="pick",targets=["numbers"],color="#FFA45B"),
+            layer("tap", "reactive_fade", "Отклик",color="#FFFFFF",color2="#28E4D1",life=390)),
+        preset("accounting", "Цифровой блок", 60, 7500,
+            layer("slate", "gradient_shift", "Сланец",color="#16243D",color2="#41537A"),
+            layer("pad", "wave_linear", "Цифры",scope="pick",targets=["numpad"],angle=90,
+                  color="#37AFB4",color2="#C1FFEC"),
+            layer("tap", "press", "Ввод",color="#FFAB44",color2="#FFF2BF",life=560)),
+        preset("violet-mist", "Сиреневый туман", 60, 10400,
+            layer("haze", "plasma", "Туман",color="#310E54",color2="#EA83BC",cycles=1),
+            layer("moon", "aurora", "Лунный свет",color="#666CF2",color2="#A7E6FF",blend="screen",opacity=48),
+            layer("rings", "ripple", "Круги",color="#FFF4FC",color2="#A079FD",life=1100)),
+        preset("deep-current", "Морской маяк", 60, 6200,
+            layer("sea", "wave_linear", "Прибой",angle=-12,color="#001431",color2="#096E82"),
+            layer("beam", "scanner", "Луч",angle=19,width=1.25,color="#FFF1AA",color2="#FF9354",opacity=84),
+            layer("shore", "contour_chase", "Пена",width=2.2,reverse=True,color="#B6FFF7",color2="#24A7CD")),
+    ]
+    for scene, tag in zip(fresh, ["Работа","Работа","Игры","Работа","Атмосфера","Динамика"]):
+        scene["tags"] = [tag, "Новое", "60 FPS"]
+    if version == 6:
+        return [normalize(s) for s in scenes + fresh]
+    for scene in fresh:
+        scene["tags"].remove("Новое")
+
+    def accent(name, color, *keys):
+        return layer("accent-"+str(keys[0]), "solid", name, color=color, scope="pick", targets=list(keys))
+
+    extra = [
+        ("Работа",preset("edit-suite", "Монтажная", 60, 8100,
+            layer("desk","gradient_shift","Графит",color="#132539",color2="#3E506B"),
+            accent("Прокрутка","#65DFC8","KeyJ","KeyK","KeyL","Space"),
+            accent("Вход и выход","#FFBF68","KeyI","KeyO"),
+            accent("Монтаж","#F48CA5","KeyC","KeyV","KeyZ","KeyX"),
+            layer("echo","reactive_halo","Мягкий свет",color="#FCE9CF",color2="#ACF7FF",life=600))),
+        ("Работа",preset("code-brackets","Скобки",60,10900,
+            layer("syntax","wave_linear","Синий сланец",angle=20,color="#132637",color2="#446585"),
+            accent("Скобки","#FFA869","BracketLeft","BracketRight","Digit9","Digit0"),
+            accent("Знаки","#78EBD9","Slash","Backslash","Semicolon","Quote","Backquote","Minus","Equal"),
+            accent("Отступы","#CD97FF","Tab","Enter","Backspace"),
+            layer("focus","press","Курсор",color="#FFFFEB",color2="#8BCBD7",life=340),brightness=.66)),
+        ("Работа",preset("fn-guide","Памятка Fn",60,7200,
+            layer("ground","gradient_shift","Лунный свет",color="#10172B",color2="#49416D"),
+            accent("Калькулятор и снимок","#FFCB79","KeyJ","KeyP"),
+            accent("Навигация","#67D9EC","ArrowLeft","ArrowRight"),
+            layer("fn","breath","Fn",scope="pick",targets=["Fn"],color="#5FA589",color2="#95FFD9"),
+            layer("pulse","reactive_fade","Под пальцами",color="#F6FAFF",color2="#A59BE2",life=550))),
+        ("Игры",preset("party-cooldown","Группа · QWER",60,5300,
+            layer("fog","wave_interference","Туман",color="#0F0D26",color2="#382856"),
+            accent("Умения","#64F2EB","KeyQ","KeyW","KeyE","KeyR"),
+            accent("Заклинания","#FFBD4F","KeyD","KeyF"),
+            accent("Предметы","#A793FF","Digit1","Digit2","Digit3","Digit4","Digit5","Digit6"),
+            layer("spark","reactive_sparks","Искры",color="#FFCF74",color2="#FFF4E1",life=470))),
+        ("Игры",preset("rally-dash","Ночная трасса",60,4600,
+            layer("asphalt","wave_linear","Асфальт",angle=90,color="#071324",color2="#264363"),
+            layer("rail","contour_chase","Огни трассы",color="#FF4821",color2="#FFD584",cycles=2,width=2.3),
+            accent("Управление","#83E0FF","wasd","arrows"),
+            accent("Тормоз и переключение","#FF8845","Space","ShiftLeft","KeyQ","KeyE"))),
+        ("Атмосфера",preset("after-hours","Красный бархат",60,12000,
+            layer("wine","gradient_shift","Бордо",color="#37060B",color2="#B62310"),
+            layer("halo","aurora","Медная лента",color="#8F190F",color2="#F77526",opacity=48),
+            layer("key","reactive_fade","Янтарь",color="#FFA03B",color2="#9B230C",life=880),brightness=.38)),
+        ("Атмосфера",preset("orbital-dust","Млечный Путь",60,11700,
+            layer("nebula","wave_spiral","Туманность",color="#080C27",color2="#4D2B85"),
+            layer("stars","starfield","Созвездия",clock="scene",color="#88BCFF",color2="#FFFAD9",width=1.15),
+            layer("comet","meteor_shower","Кометы",clock="scene",color="#795CFF",color2="#8DFDFF",opacity=63,width=.7))),
+        ("Атмосфера",preset("tea-house","Матча",60,9700,
+            layer("leaves","wave_linear","Листья",angle=-36,color="#173A34",color2="#8DBB75"),
+            layer("foam","lava_lamp","Молочная пенка",clock="scene",color="#709965",color2="#FFEDBB",opacity=80),
+            layer("drop","ripple","Капля",color="#F7FFE3",color2="#59B98C",life=1100),brightness=.62)),
+        ("Нажатия",preset("porcelain-ink","Чернила на фарфоре",60,8800,
+            layer("paper","gradient_shift","Фарфор",color="#819AB6",color2="#E3ECE2"),
+            layer("ink","reactive_splash","Кобальтовые капли",color="#102B8F",color2="#2946BE",life=1050),
+            layer("tip","press","Перо",color="#100C39",color2="#172471",life=550),brightness=.55)),
+        ("Нажатия",preset("laser-loom","Лазерные нити",60,6000,
+            layer("silk","wave_diamond","Тёмный шёлк",color="#0A0925",color2="#43214C"),
+            layer("weft","reactive_row","Горизонталь",color="#1EF7D7",color2="#326FFF",life=780),
+            layer("warp","reactive_col","Вертикаль",blend="screen",color="#FF4995",color2="#C04DFF",life=640),
+            layer("pin","press","Точка касания",color="#FFF4E1",color2="#DDC9FF",life=270))),
+    ]
+    for tag, scene in extra:
+        scene["tags"] = [tag, "Новое", "60 FPS"]
+    return [normalize(s) for s in scenes + fresh + [item for _, item in extra]]
 
 
 @dataclass(frozen=True)

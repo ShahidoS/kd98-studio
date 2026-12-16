@@ -331,3 +331,117 @@ summary::-webkit-details-marker { display: none; }
 .cols4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .bindings-list { margin:8px 0; color:#adc5d2; font-size:11px; }
 #add-layer-menu { max-height:min(62vh,480px); overflow:auto; }
+
+/* Fn remap panel */
+.fn-dialog { width:min(920px,96vw); max-height:92vh; overflow:auto; border:1px solid #4c6571; border-radius:12px; padding:18px 20px; color:#e7f6f7; background:#172229; }
+.fn-dialog::backdrop { background:#070b10ab; }
+.fn-dialog h2 { margin:0 0 8px; font-size:17px; }
+.fn-close-row { display:flex; justify-content:flex-end; margin:0; }
+.fn-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:10px 0; }
+.fn-toolbar select { margin-left:6px; }
+.fn-stage { overflow:auto; background:#10171c; border:1px solid #2a3943; border-radius:10px; padding:10px; }
+.fn-board { position:relative; width:760px; height:240px; margin:0 auto; }
+.fn-key { position:absolute; border:0; border-radius:5px; background:linear-gradient(180deg,#2a2f34,#1b2024); color:#e8f2f4; font:10px/1.1 system-ui,sans-serif; cursor:pointer; padding:2px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.fn-key small { color:#8ec5ff; font-size:8px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fn-key.mapped { box-shadow:inset 0 0 0 1.5px #7cc0ff; }
+.fn-key.sel { box-shadow:0 0 0 2px #7fe3cb; }
+.fn-editor { margin-top:12px; display:grid; gap:10px; }
+.fn-opts { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.fn-log { min-height:72px; max-height:160px; overflow:auto; background:#12191f; border:1px solid #364553; border-radius:6px; padding:8px; font-size:11px; color:#b1cbd5; }
+.notice.error { background:#5a1f1f; color:#ffd7d7; }
+
+
+#setup {width:min(770px,96vw);padding:0;line-height:1.45;background:var(--panel);border-color:#384652}
+.setup-shell {display:grid;grid-template-columns:202px minmax(0,1fr);min-height:490px}
+.setup-shell aside {background:var(--rail);padding:26px 18px;display:flex;flex-direction:column;border-right:1px solid var(--border)}
+.setup-brand,.setup-top,.setup-bottom,.dial-actions {display:flex;align-items:center;gap:9px}
+.setup-brand {font-size:16px;font-weight:650;margin-left:6px}
+#setup-steps {padding:0;margin:32px 0;list-style:none;counter-reset:step}
+#setup-steps li {counter-increment:step;display:flex;gap:10px;align-items:center;padding:10px 8px;border-radius:8px;font-size:13px;color:var(--muted)}
+#setup-steps li::before {content:counter(step);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid #42505b;font-size:11px}
+#setup-steps [aria-current] {background:var(--mint-dark);color:var(--accent);font-weight:600}
+#setup-steps [aria-current]::before {background:var(--accent);border-color:transparent;color:var(--accent-ink)}
+#setup aside small {color:var(--quiet);margin:auto 10px 0}
+.setup-main {display:flex;flex-direction:column;padding:22px 28px;min-width:0}
+.setup-top,.setup-bottom {justify-content:space-between}
+#setup-count {font-size:12px;color:var(--accent);font-weight:600}
+#setup section {padding:17px 0;flex:1}
+#setup h2 {font-size:23px;font-weight:620;letter-spacing:-.4px}
+#setup p,#setup small {color:var(--muted);font-size:13px;margin:6px 0 16px}
+.setup-card,#setup-combos label,#setup-dial label {display:block;border:1px solid #313d47;padding:13px 15px;border-radius:9px;background:#12191f;margin:9px 0}
+#setup .setup-card p {margin:5px 0 0}
+#setup-skip,#setup-local {padding:5px 0;background:none;border:0;color:var(--accent);font-size:13px;margin-top:8px}
+#setup select {height:34px;background:#202a33;color:#ecf4fa;border:1px solid #44515d;border-radius:6px;padding:0 6px;font-size:13px;max-width:100%}
+#setup-rgb {display:block;margin-top:8px;width:100%}
+#setup-palette {height:10px;display:flex;overflow:hidden;border-radius:5px;margin-top:14px}
+#setup-palette span {flex:1}
+#setup-combos label,#setup-dial label {display:grid;grid-template-columns:1fr minmax(150px,62%);align-items:center;gap:4px;padding:9px 12px}
+#setup kbd {font:600 13px "Segoe UI";color:var(--accent)}
+#setup-dial small {grid-column:1/-1;margin:0;font-size:12px}
+#setup .dial-actions {flex-wrap:wrap;margin:12px 0}
+#dial-save {margin-left:auto;color:var(--accent)}
+#dial-status,#fn-status {color:var(--accent);font-size:13px}
+#setup-status,#fn-status.error {color:#ffb5a6;font-size:13px}
+.setup-bottom {border-top:1px solid var(--border);padding-top:16px;margin-top:10px}
+#setup-next {margin-left:auto}
+#setup-list {white-space:pre-line;max-height:160px;overflow:auto;line-height:1.9}
+#fn-list {max-height:85px;overflow:auto;line-height:1.6;color:#aed6fa}
+.fn-dialog [hidden] {display:none!important}
+@media(max-width:1240px){.app-header .device-name{display:none}}
+@media(max-width:700px){.setup-shell{grid-template-columns:1fr}.setup-shell aside{display:none}.setup-main{padding:16px}}
+
+.kd-controls,#scene-groups {display:flex;align-items:center;gap:2px;background:#10161c;border:1px solid var(--border);padding:3px;border-radius:9px}
+.kd-controls button,#scene-groups button,#fn-list button {font:600 12px "Segoe UI";background:transparent;color:#bfd0de;border:0;border-radius:6px;padding:6px 10px;white-space:nowrap}
+.kd-controls button:hover,#scene-groups button:hover,#fn-list button:hover {background:#2b3843;color:#fff}
+#scene-groups {margin-top:8px;justify-content:space-between}
+#scene-groups button {font-size:11px;padding:5px 6px;flex:1}
+#scene-groups [aria-pressed=true],#fn-list button {color:var(--accent);background:var(--mint-dark)}
+.scene-chip {gap:0;overflow:hidden;border:0;border-radius:7px;transform:translateZ(0)}
+.scene-chip i:nth-child(n) {flex:1;height:100%;opacity:1;border-radius:0}
+.scene-button:hover .scene-chip i {animation:none}
+.scene-button small {color:#9aaebf}
+#setup-preview {display:block;width:100%;background:#090e13;border-radius:8px;margin-top:12px}
+#setup-palette {height:4px;margin-top:6px}
+#setup-steps .passed::before {content:"✓";color:var(--accent);border-color:#407368}
+#fn-dialog {background:var(--panel);border-color:#384652;padding:22px 26px}
+#fn-dialog h2 {font-size:21px}
+#fn-dialog .fn-close-row {float:right}
+#fn-dialog select {padding:6px 9px;border-radius:6px;border:1px solid #40505e;background:#1f2933;color:inherit}
+#fn-dialog .fn-toolbar {justify-content:space-between}
+#fn-selected {color:var(--accent);font-size:13px}
+#fn-dialog .fn-stage {padding:16px 10px;background:#0d1218}
+#fn-dialog .fn-key {background:#212c36;border:1px solid #364451;font-weight:600}
+#fn-dialog .fn-key:hover {background:#384757}
+#fn-dialog .fn-key.mapped {background:#203c46}
+#fn-dialog .fn-key.sel {background:#244942}
+#fn-list {display:flex;gap:6px;flex-wrap:wrap;margin:12px 0;font-size:12px;color:#a6bbc9}
+#fn-dialog .fn-editor {border-top:1px solid var(--border);padding-top:14px}
+#fn-dialog .pro-buttons {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#fn-clear-layer,#fn-write {margin-left:auto}
+#fn-log:empty,#fn-status:empty {display:none}
+@media(max-width:1060px){#save-state,.device-name{display:none}.kd-controls button{padding:6px}.header-actions{gap:6px}}
+
+#fn-quick {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
+#fn-quick [aria-pressed=true] {border-color:var(--accent);background:var(--mint-dark);color:var(--accent)}
+#fn-quick button:disabled {opacity:.55}
+#fn-advanced {color:var(--muted);font-size:13px}
+#fn-advanced summary {padding:3px 0;color:#b1ccdb}
+#fn-advanced summary::before {content:"+  "}
+#fn-advanced[open] summary::before {content:"−  "}
+#fn-advanced[open] {display:grid;gap:8px}
+#fn-advanced[inert] {opacity:.55}
+#fn-notes {font-size:11px;color:var(--muted)}
+#fn-dialog .fn-stage {padding:10px}
+#fn-dialog .fn-board {width:741px;height:236px}
+#fn-dialog .fn-key {font-size:10px}
+#fn-dialog .fn-close-row+.fn-heading {margin-top:0}
+#fn-clear-layer {margin-left:0}
+#fn-selected {font-weight:600}
+
+#setup-combos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#setup-combos label {grid-template-columns:18px 1fr;gap:4px 8px;cursor:pointer;margin:0;padding:10px}
+#setup-combos label:has(:checked) {background:#193531;border-color:#427f71}
+#setup-combos label:has(:disabled) {background:#1b232a;border-color:#343e48;cursor:default}
+#setup-combos input {accent-color:var(--accent);width:15px;height:15px;margin:0}
+#setup-combos span {grid-column:2;font-size:12px;overflow-wrap:anywhere}
+@media(max-width:480px){#setup-combos{grid-template-columns:1fr}}

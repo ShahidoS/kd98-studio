@@ -49,6 +49,7 @@
       </section>
       <section class="library-section effect-section">
         <div class="section-title"><h2>Эффекты</h2></div>
+        <div id="scene-groups" aria-label="Категории сцен"><button aria-pressed="true" data-group="">Все</button><button aria-pressed="false" data-group="Новое">Новые</button><button aria-pressed="false" data-group="Работа">Работа</button><button aria-pressed="false" data-group="Нажатия">Отклик</button></div>
         <div class="search-row"><input id="effect-filter" type="search" placeholder="Найти эффект" aria-label="Поиск эффектов"></div>
         <div id="effects"></div>
       </section>
@@ -57,7 +58,7 @@
       <div class="scene-header">
         <input id="scene-name" class="scene-name" maxlength="65" aria-label="Название сцены" spellcheck="false">
         <div class="scene-tools">
-          <button class="button small" data-pro="quick">Мастер</button>
+          <button class="button small" data-pro="quick">Новая сцена</button>
           <button class="button small" id="compare" aria-pressed="false" title="Сравнить с состоянием до правок">A/B</button>
           <select id="color-mode" aria-label="Режим цвета" title="В точном режиме верхний слой задаёт цвет клавиши">
             <option value="exact">Точные цвета</option>

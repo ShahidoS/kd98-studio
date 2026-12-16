@@ -13,16 +13,29 @@ import time
 assert len(LIGHTS) == len(KEYS) == 98
 rgb_size = len(LIGHTS) * 3
 presets = {scene["id"]: scene for scene in defaults()}
-assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 10 + [90] * 5
+assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 26 + [90] * 5
 assert [scene["usbFps"] for scene in import_pack(export_pack(presets.values()))] == [
     scene["usbFps"] for scene in presets.values()
 ]
 existing = normalize({"id": "personal", "name": "Личная сцена", "layers": [{"kind": "solid", "id": "light"}]})
 legacy = [{"id": key, "layers": []} for key in LEGACY_PRESET_IDS]
-migrated = library_from_profile({"presetVersion": PRESET_VERSION - 1, "scenes": [*legacy, existing]})
+migrated = library_from_profile({"presetVersion": 4, "scenes": [*legacy, existing]})
 assert set(migrated) == {*presets, "personal"}
 assert migrated["personal"] == existing
 assert library_from_profile({"presetVersion": PRESET_VERSION, "scenes": [existing]}) == {"personal": existing}
+old_library = defaults(5)
+old_library[0]["name"] = "Personal"
+old_library[1]["favorite"] = True
+updated = library_from_profile({"presetVersion":5, "scenes":old_library[:-1]})
+assert updated[old_library[0]["id"]]["name"] == "Personal"
+assert updated[old_library[1]["id"]]["favorite"]
+assert old_library[-1]["id"] not in updated
+assert len(updated) == 30
+v6 = defaults(6)
+v6[4]["settings"]["brightness"] = .34
+v7 = library_from_profile({"presetVersion":6, "scenes":v6})
+assert len(v7) == 31 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
+assert sum("Новое" in s["tags"] for s in v7.values()) == 10
 for preset_id, scene in presets.items():
     fps = scene["usbFps"]
     renderer = Renderer(scene)

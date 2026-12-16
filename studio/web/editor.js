@@ -139,9 +139,10 @@ function renderLibrary() {
   const scroll = $("scenes").scrollTop;
   const tones = [["#8ce8cd","#56b8ef","#b688f5"], ["#829bf5","#a0a8ef","#4cc8e5"], ["#ecb179","#ff845c","#b87baf"]];
   const query = $("scene-filter").value.trim().toLocaleLowerCase();
+  const group = document.querySelector("#scene-groups [aria-pressed=true]")?.dataset.group;
   const favorites = $("favorite-filter").getAttribute("aria-pressed")==="true";
   $("favorite-scene").textContent = scene?.favorite ? "Убрать из избранного" : "Добавить в избранное";
-  $("scenes").innerHTML = library.filter(entry => (!favorites || entry.favorite) &&
+  $("scenes").innerHTML = library.filter(entry => (!group || entry.tags.includes(group)) && (!favorites || entry.favorite) &&
     [entry.name,...entry.tags].join(" ").toLocaleLowerCase().includes(query)).map((entry, index) => {
     const colors = entry.palette.length ? entry.palette : tones[index % tones.length];
     return `<button class="scene-button ${entry.id === scene?.id ? "active" : ""}" data-scene="${entry.id}"
@@ -796,3 +797,10 @@ async function start() {
 }
 
 document.addEventListener("DOMContentLoaded",()=>safely(start),{once:true});
+  $("scene-groups").onclick = event => {
+    const target = event.target.closest("[data-group]");
+    if (!target) return;
+    for (const button of $("scene-groups").children) button.setAttribute("aria-pressed",button === target);
+    renderLibrary();
+    $("scenes").scrollTop = 0;
+  };

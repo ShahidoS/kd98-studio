@@ -95,7 +95,7 @@ class Studio:
             if not scenes:
                 raise ValueError("Empty profile")
             self.profile_needs_save = data.get("presetVersion") != PRESET_VERSION
-            if self.profile_needs_save:
+            if self.profile_needs_save and data.get("presetVersion") not in (5,6):
                 self.rules = [
                     rule for rule in self.rules
                     if not isinstance(rule, dict) or rule.get("scene") not in LEGACY_PRESET_IDS
@@ -340,7 +340,7 @@ class Studio:
             return {"token": self.token, "scene": self.scene, "active": self.active,
                     "library": [{"id": scene["id"], "name": scene["name"], "layers": len(scene["layers"]),
                                  "tags":scene["tags"],"favorite":scene["favorite"],
-                                 "palette":list(dict.fromkeys(l["color"] for l in scene["layers"]))[:5]}
+                                 "palette":list(dict.fromkeys(color for l in scene["layers"] for color in ([stop["color"] for stop in l.get("palette", [])] or ([l["color"]] if l["kind"] == "solid" else [l["color"], l["color2"]]))))[:5]}
                                 for scene in self.projects.values()],
                     "keys": KEYS,
                     "lights":LIGHTS,"positions":POSITIONS,"groups":SMART,"catalog":CATALOG,

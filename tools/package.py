@@ -12,18 +12,20 @@ STUDIO = (
     "README.md", "Правила эффектов.md", "Start KD98 Studio.cmd",
     "audio.py", "catalog.py", "compositor.py", "desktop.py", "device.py", "device_layout.json",
     "effect_schema.py", "effects.py", "engine.py", "frames.py", "geometry.py",
-    "inputs.py", "keys.py", "output.py", "rawinput.py", "scene_format.py", "studio.py", "tray.py",
-    "web/kd98-studio.ico", "web/editor.js", "web/index.html", "web/logo.svg",
+    "inputs.py", "keymap.py", "keys.py", "output.py", "rawinput.py", "scene_format.py", "studio.py",
+    "studio_dial.py", "tray.py",
+    "web/kd98-studio.ico", "web/editor.js", "web/fn.js", "web/index.html", "web/logo.svg",
     "web/pro.js", "web/shader-worker.js", "web/style.css",
 )
-DOCS = ("kd98-usb.md", "rgbpack-sdk.md", "publish.md", "release-v0.1.0.md")
-TESTS = ("browser.cjs", "effects_smoke.py", "kd98_protocol.py", "rgbpack_sdk.py", "timing.py")
+DOCS = ("fn-remap.md", "kd98-usb.md", "rgbpack-sdk.md", "publish.md", "release-v0.1.0.md")
+TESTS = ("browser.cjs", "dial_test.py", "effects_smoke.py", "fake_usb.py", "kd98_protocol.py", "keymap_test.py",
+         "package_test.py", "rgbpack_sdk.py", "timing.py")
 BINARY = {".ico", ".png"}
 
 
 def source_entries():
     files = ["README.md", "README.en.md", "LICENSE", "VERSION", ".gitignore", ".gitattributes",
-             ".github/workflows/ci.yml", "tools/package.py"]
+             ".github/workflows/ci.yml", "tools/package.py", "tools/build_msi.py", "tools/setup.wxs"]
     for directory, names in (("studio", STUDIO), ("docs", DOCS), ("tests", TESTS)):
         files.extend(f"{directory}/{name}" for name in names)
     return files
@@ -56,7 +58,7 @@ def main():
         parser.error("VERSION must be numeric major.minor.patch")
     args.out.mkdir(parents=True, exist_ok=True)
     win = {name: f"studio/{name}" for name in STUDIO}
-    win.update({"LICENSE": "LICENSE", "VERSION": "VERSION", "RGBPack-SDK.md": "docs/rgbpack-sdk.md",
+    win.update({"docs/fn-remap.md":"docs/fn-remap.md", "LICENSE": "LICENSE", "VERSION": "VERSION", "RGBPack-SDK.md": "docs/rgbpack-sdk.md",
                 "KD98-USB.md": "docs/kd98-usb.md"})
     files = [
         (f"KD98-Studio-{version}-Windows.zip", "KD98 Studio", win),

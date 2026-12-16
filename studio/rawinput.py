@@ -24,7 +24,8 @@ class RawDevice(c.Structure):
 
 
 class KeyboardInput:
-    def __init__(self, press, release=None):
+    def __init__(self, press, release=None, dial=None):
+        self.dial = dial
         self.press = press
         self.release = release or (lambda key: None)
         self.window = None
@@ -83,6 +84,8 @@ class KeyboardInput:
         default = bind(user, "DefWindowProcW", c.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
         destroy = bind(user, "DestroyWindow", w.BOOL, w.HWND)
         quit_message = bind(user, "PostQuitMessage", None, c.c_int)
+        set_timer = bind(user, "SetTimer", c.c_size_t, w.HWND, c.c_size_t, w.UINT, w.LPVOID)
+        kill_timer = bind(user, "KillTimer", w.BOOL, w.HWND, c.c_size_t)
         self.post = bind(user, "PostMessageW", w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
         get_message = bind(user, "GetMessageW", w.BOOL, c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT)
         dispatch = bind(user, "DispatchMessageW", c.c_ssize_t, c.POINTER(w.MSG))
@@ -92,14 +95,17 @@ class KeyboardInput:
         cache, held = {}, set()
         failed = 0xFFFFFFFF
 
-        def belongs(device):
+        def belongs(device, consumer=False):
             if device not in cache:
                 length = w.UINT()
                 valid = False
                 if device and get_info(device, 0x20000007, None, c.byref(length)) != failed and length.value:
                     buffer = c.create_unicode_buffer(length.value)
                     if get_info(device, 0x20000007, buffer, c.byref(length)) != failed:
-                        valid = usb.is_keyboard(buffer.value)
+                        if consumer:
+                            valid = usb.is_consumer(buffer.value)
+                        else:
+                            valid = usb.is_keyboard(buffer.value)
                 cache[device] = valid
             return cache[device]
 
@@ -107,6 +113,8 @@ class KeyboardInput:
         def window_proc(window, message, parameter, raw):
             if message == 0x00FE:  # WM_INPUT_DEVICE_CHANGE
                 cache.pop(raw, None)
+                if self.dial:
+                    self.dial.unplugged()
                 for token in tuple(held):
                     if token[0] == raw:
                         held.discard(token)
@@ -115,9 +123,16 @@ class KeyboardInput:
                 buffer = c.create_string_buffer(128)
                 size = w.UINT(len(buffer))
                 count = get_data(raw, 0x10000003, buffer, c.byref(size), c.sizeof(Header))
-                if count != failed and count >= c.sizeof(Header) + c.sizeof(KeyboardData):
+                if count != failed and count >= c.sizeof(Header) + 8:
                     header = Header.from_buffer(buffer)
-                    if header.kind == 1 and belongs(header.device):
+                    if header.kind == 2 and self.dial and belongs(header.device, True):
+                        start = c.sizeof(Header)
+                        width, reports = (w.DWORD * 2).from_buffer(buffer, start)
+                        if width == 3 and start + 8 + width * reports <= count:
+                            for i in range(reports):
+                                offset = start + 8 + i * width
+                                self.dial.report(window, buffer.raw[offset:offset+width])
+                    if header.kind == 1 and count >= c.sizeof(Header)+c.sizeof(KeyboardData) and belongs(header.device):
                         event = KeyboardData.from_buffer(buffer, c.sizeof(Header))
                         key = decode_scan(event.make, event.flags, event.virtual)
                         if key is not None:
@@ -128,6 +143,9 @@ class KeyboardInput:
                             elif token not in held:
                                 held.add(token)
                                 self.press(key)
+            elif message == 0x0113 and self.dial:  # WM_TIMER
+                self.dial.tick()
+                return 0
             elif message == 0x0010:  # WM_CLOSE
                 destroy(window)
                 return 0
@@ -145,16 +163,28 @@ class KeyboardInput:
                 raise c.WinError(c.get_last_error())
             self.window = window
             try:
-                target = RawDevice(1, 6, 0x100 | 0x2000, window)  # INPUTSINK | DEVNOTIFY
-                if not register(c.byref(target), 1, c.sizeof(target)):
+                usages = [(1, 6)]
+                if self.dial and self.dial.settings:
+                    usages.append((12, 1))  # Consumer Control, KD98 MI_01 Col01
+                def devices(flags, target):
+                    entries = (RawDevice * len(usages))(*(RawDevice(p,u,flags,target) for p,u in usages))
+                    return register(entries, len(entries), c.sizeof(RawDevice))
+                if not devices(0x2100, window):
                     raise c.WinError(c.get_last_error())
+                if self.dial and self.dial.settings:
+                    set_timer(window, 1, 250, None)
                 self.ready.set()
                 message = w.MSG()
                 while get_message(c.byref(message), None, 0, 0) > 0:
-                    dispatch(c.byref(message))
+                    if message.message == 0x0312 and self.dial:
+                        self.dial.hotkey(window, message.wParam)
+                    else:
+                        dispatch(c.byref(message))
             finally:
-                unregister = RawDevice(1, 6, 1, None)
-                register(c.byref(unregister), 1, c.sizeof(unregister))
+                if self.dial:
+                    self.dial.stop()
+                kill_timer(window, 1)
+                devices(1, None)
                 destroy(window)
         finally:
             unregister_class(name, instance)

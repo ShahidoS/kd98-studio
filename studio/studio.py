@@ -10,11 +10,14 @@ import json
 import math
 import os
 from pathlib import Path
+import queue
 import secrets
+import sys
 import subprocess
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 import webbrowser
 
 from engine import KEYS, ROOT, Renderer, Strike, normalize
@@ -30,6 +33,12 @@ from output import FPS as USB_FPS, MIN_FPS as MIN_USB_FPS, UsbOutput
 from rawinput import KeyboardInput
 from scene_format import LEGACY_PRESET_IDS, PRESET_VERSION, export_pack, import_pack, library_from_profile, parse_scene, template
 from tray import Tray
+from studio_dial import StudioDial
+from device import DeviceError
+from keymap import KeymapStore, WriteError, probe_device, write_layer, revision
+
+
+HID_RELEASE_TIMEOUT = 3  # seconds for the RGB stream to send its last frame and close the HID
 
 
 class Studio:
@@ -37,6 +46,10 @@ class Studio:
         self.profile = profile
         self.condition = threading.Condition()
         self.token = secrets.token_urlsafe(32)
+        self.keymap = KeymapStore(Path(profile).with_name("keymap-kd98.json"))
+        self.keymap_ticket = None
+        self.keymap_writing = threading.Lock()
+        self.dial_jobs = queue.Queue(maxsize=8)
         self.closed = False
         self.rules = []
         self.game_token = secrets.token_urlsafe(24)
@@ -73,11 +86,17 @@ class Studio:
         self.colors = None
         self.output_state = "idle"
         self.output_detail = ""
-        self.raw = KeyboardInput(lambda key: self.press(key, True),self.release)
+        self.dial = StudioDial(self, self.defer_dial)
+        threading.Thread(target=self.dial_worker, name="KD98 dial", daemon=True).start()
+        self.raw = KeyboardInput(lambda key: self.on_key(key, True),lambda key: self.on_key(key, False), self.dial)
         self.raw_on = False
-        self.output_guard = threading.Lock()
+        self.output_guard = threading.RLock()
         self.output = UsbOutput(self.frame, self.set_status, fps=self.manual_usb_fps)
         self.worker = threading.Thread(target=self.animate, name="KD98 compositor", daemon=True)
+        try:
+            self.configure_dial(self.keymap.data.get("dial", {}))
+        except (RuntimeError, ValueError) as error:
+            self.dial.error = str(error)
         self.worker.start()
 
     def read_profile(self):
@@ -307,8 +326,121 @@ class Studio:
                 self.raw.start()
                 self.raw_on = True
             self.output.enable(enabled)
-            if not enabled:
+            if not enabled and not self.dial.settings:
                 self.stop_raw()
+
+    def on_key(self, key, pressed):
+        self.dial.modifier(KEYS[key]["code"], pressed)
+        if self.output.requested:
+            if pressed:
+                self.press(key, True)
+            else:
+                self.release(key)
+
+    def defer_dial(self, action):
+        try:
+            self.dial_jobs.put_nowait(action)
+        except queue.Full:
+            pass  # The wheel is turning faster than scenes can be saved.
+
+    def dial_worker(self):
+        while True:
+            action = self.dial_jobs.get()
+            if action is None:
+                return
+            action()
+
+    def write_keymap(self, layer, data):
+        bindings = self.keymap.data[layer]
+        if data.get("dryRun") is True:
+            result = write_layer(layer, bindings, dry_run=True)
+            # One confirmation allows one write of exactly this table.
+            self.keymap_ticket = (secrets.token_urlsafe(16), layer, result["revision"])
+            result["confirm"] = self.keymap_ticket[0]
+            return result
+        ticket, self.keymap_ticket = self.keymap_ticket, None
+        confirm = data.get("confirm")
+        if (data.get("dryRun") is not False or ticket is None or not isinstance(confirm, str)
+                or not secrets.compare_digest(confirm, ticket[0])
+                or (layer, data.get("revision"), revision(layer, bindings)) != (ticket[1], ticket[2], ticket[2])):
+            raise ValueError("Подтверждение устарело: черновик изменился или запись уже выполнялась. "
+                             "Проверь список ещё раз.")
+        if not bindings and data.get("confirmEmpty") is not True:
+            raise ValueError("Пустой слой сбросит все назначения на клавиатуре. Нужно отдельное подтверждение.")
+        if layer == "base" and data.get("confirmBase") is not True:
+            raise ValueError("Запись Base заменяет обычные клавиши. Нужно отдельное подтверждение.")
+        resume = self.output.requested
+        self.usb(False)
+        result = None
+        try:
+            # The stream thread holds bus_guard until its last frame and the
+            # FINISH command are out, so a granted lock means the HID is free.
+            if not self.output.bus_guard.acquire(timeout=HID_RELEASE_TIMEOUT):
+                raise WriteError("connect", "RGB ещё занимает HID. На клавиатуру ничего не отправлено. "
+                                            "Повтори запись позже.")
+            try:
+                result = write_layer(layer, bindings)
+            finally:
+                self.output.bus_guard.release()
+        finally:
+            if resume:
+                # A failed restart of RGB must not replace the outcome of the write.
+                try:
+                    self.usb(True)
+                except (OSError, RuntimeError, ValueError) as error:
+                    if result is not None:
+                        result.update(rgbResumed=False, rgbError=str(error))
+                else:
+                    if result is not None:
+                        result["rgbResumed"] = True
+        return result
+
+    def configure_dial(self, settings):
+        self.stop_raw()
+        self.dial.configure(settings)
+        if self.output.requested or self.dial.settings:
+            self.raw.start()
+            self.raw_on = True
+
+    def keymap_request(self, path, data):
+        if not isinstance(data, dict):
+            raise ValueError("Ожидался объект JSON.")
+        # A second click must not queue another transaction behind the first.
+        if not self.keymap_writing.acquire(blocking=False):
+            raise ValueError("Запись на клавиатуру уже идёт. Дождись результата.")
+        try:
+            return self.keymap_locked(path, data)
+        finally:
+            self.keymap_writing.release()
+
+    def keymap_locked(self, path, data):
+        with self.output_guard:
+            layer = data.get("layer")
+            if path == "/api/keymap-bind":
+                self.keymap.set_binding(layer, data.get("hw_index"), data.get("action"))
+            elif path == "/api/keymap-clear":
+                self.keymap.clear_layer(layer)
+            elif path == "/api/keymap-dial":
+                previous = self.dial.settings
+                try:
+                    self.configure_dial(data.get("dial"))
+                    if self.dial.error:
+                        raise ValueError(self.dial.error)
+                    self.keymap.update(dial=self.dial.settings, dialVersion=2)
+                except (ValueError, RuntimeError, OSError):
+                    self.configure_dial(previous)
+                    raise
+            elif path == "/api/keymap-complete":
+                self.keymap.update(wizardDone=True)
+            elif path == "/api/keymap-probe":
+                return probe_device()
+            elif path == "/api/keymap-write":
+                if layer not in ("fn", "base"):
+                    raise ValueError("Выбери слой Fn или Base.")
+                return self.write_keymap(layer, data)
+            else:
+                raise ValueError("Неизвестная операция Fn.")
+            return self.keymap.snapshot()
 
     def stop_raw(self):
         if self.raw_on:
@@ -426,7 +558,7 @@ class Studio:
                     if self.output.requested and changed:
                         self.output.notify_frame()
                     self.snapshot = {"scene": scene_id, "at": round(position), "play": self.playing,
-                                     "usb": self.output_state, "detail": self.output_detail, "raw": self.raw_on,
+                                     "usb": self.output_state, "detail": self.output_detail, "raw": self.raw_on and self.output.requested,
                                      "output": self.output.requested, "usbFps": self.output.fps,
                                      "tray":bool(self.tray and self.tray.available),
                                      "rgb": b64encode(colors).decode("ascii"),"audio":state.get("audio.bands",[]),
@@ -445,6 +577,7 @@ class Studio:
             time.sleep(max(0, render_at - time.monotonic()))
 
     def close(self):
+        self.dial_jobs.put(None)
         self.output.close()
         self.stop_raw()
         self.closed = True
@@ -457,6 +590,7 @@ class Studio:
 
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/editor.js": ("editor.js", "application/javascript"), "/pro.js": ("pro.js", "application/javascript"),
+          "/fn.js": ("fn.js", "application/javascript"),
           "/shader-worker.js": ("shader-worker.js", "application/javascript"),
           "/logo.svg": ("logo.svg", "image/svg+xml"), "/kd98-studio.ico": ("kd98-studio.ico", "image/x-icon"),
           "/device_layout.json": ("../device_layout.json", "application/json")}
@@ -496,6 +630,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403, {"error": "Недопустимый адрес."})
         if path.path == "/api/state":
             return self.respond(200, app.metadata())
+        if path.path == "/api/dial":
+            return self.respond(200, app.dial.describe())
+        if path.path == "/api/keymap":
+            return self.respond(200, app.keymap.snapshot())
         if path.path == "/api/template":
             return self.respond(200, template(), download="KD98-Studio-effect-template.json")
         if path.path == "/api/preview":
@@ -526,6 +664,18 @@ class Handler(BaseHTTPRequestHandler):
             if parse_qs(path.query).get("token") != [app.token]:
                 return self.respond(403, {"error": "Сессия завершена."})
             return self.events(app)
+        if path.path == "/docs/fn-remap.md":
+            docs = ROOT / "docs" / "fn-remap.md"
+            try:
+                body = (docs if docs.is_file() else ROOT.parent / "docs" / docs.name).read_bytes()
+            except OSError:
+                return self.respond(404, {"error": "Файл не найден."})
+            self.send_response(200)
+            self.send_headers("text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path.path not in ASSETS:
             return self.respond(404, {"error": "Файл не найден."})
         filename, content_type = ASSETS[path.path]
@@ -645,6 +795,18 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/usb-fps":
                 app.set_usb_fps(data.get("fps"))
                 return self.respond(200, {"usbFps": app.output.fps})
+            elif path.startswith("/api/keymap-"):
+                try:
+                    result = app.keymap_request(path, data)
+                except OSError as error:
+                    if getattr(error, "winerror", None) in (5, 32) and not error.filename:
+                        raise DeviceError("HID занят или доступ запрещён. Закрой другие программы подсветки.") from error
+                    raise
+                return self.respond(200, result)
+            elif path == "/api/open":
+                if not app.tray or not app.tray.restore_editor():
+                    browser(f"http://127.0.0.1:{self.server.server_port}/")
+                return self.respond(200, {"ok": True})
             elif path == "/api/tray":
                 if not app.tray:
                     raise ValueError("Трей запущен только в режиме приложения.")
@@ -656,19 +818,42 @@ class Handler(BaseHTTPRequestHandler):
                 return
             else:
                 return self.respond(404, {"error": "Операция не найдена."})
-        except (ValueError, RuntimeError, TypeError, OSError) as error:
+        except (ValueError, RuntimeError, TypeError, OSError, DeviceError) as error:
             return self.respond(400, {"error": str(error)})
         self.respond(200, app.metadata())
 
 
-def browser(url):
+def editor_visible():
+    """Check the app window after asynchronous restore, including a tray launch."""
+    import ctypes
+    user = ctypes.windll.user32
+    window = user.FindWindowW("Chrome_WidgetWin_1", "KD98 Studio")
+    return bool(window and user.IsWindowVisible(window) and not user.IsIconic(window)
+                and not user.IsHungAppWindow(window))
+
+
+def message_box(text, dialog=True):
+    """Tell the user why nothing opened. pythonw and the EXE have no console."""
+    print(text, file=sys.stderr, flush=True)
+    if dialog and sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "KD98 Studio", 0x40)
+
+
+def browser(url, *, recovery=False):
     locations = (
         Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Google/Chrome/Application/chrome.exe",
         Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
     )
     for executable in locations:
         if executable.is_file():
-            subprocess.Popen([str(executable), f"--app={url}"], creationflags=subprocess.CREATE_NO_WINDOW)
+            profile = Path(os.environ["LOCALAPPDATA"]) / "KD98 Studio" / executable.stem
+            if recovery:
+                profile = profile.with_name(profile.name + "-recovery")
+            subprocess.Popen([str(executable), f"--user-data-dir={profile}", "--no-first-run",
+                              "--disable-background-mode", "--hide-crash-restore-bubble",
+                              "--no-default-browser-check", f"--app={url}"],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
             return
     webbrowser.open(url)
 
@@ -678,13 +863,57 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--tray", action="store_true",help="Start with only the notification icon")
     parser.add_argument("--port", type=int, default=29398)
-    parser.add_argument("--profile", type=Path, default=ROOT / "profile-kd98.json")
+    profile_dir = ROOT
+    if getattr(sys,"frozen",False):
+        profile_dir = Path(os.environ["LOCALAPPDATA"]) / "KD98 Studio" / "Profiles"
+        profile_dir.mkdir(parents=True,exist_ok=True)
+    parser.add_argument("--profile", type=Path, default=profile_dir / "profile-kd98.json")
     args = parser.parse_args()
     if args.tray and args.no_browser:
         parser.error("--tray and --no-browser are mutually exclusive")
-    app = Studio(args.profile)
+    if not args.no_browser and not args.tray:
+        api = f"http://127.0.0.1:{args.port}/api/"
+        try:
+            with urlopen(api + "keymap", timeout=2) as response:
+                existing = json.load(response)
+        except (OSError, ValueError):
+            existing = None
+        if not isinstance(existing, dict) or "path" not in existing:
+            existing = None
+        if existing and existing.get("path") != str(args.profile.with_name("keymap-kd98.json")):
+            message_box("Уже запущена другая копия KD98 Studio. Закрой её через меню в трее и запусти снова.")
+            return
+        if existing:
+            try:
+                with urlopen(api + "state", timeout=3) as response:
+                    token = json.load(response)["token"]
+                request = Request(api + "open", b"{}", {"X-KD98-Token": token, "Content-Type":"application/json"})
+                with urlopen(request, timeout=5):
+                    pass
+            except (OSError, ValueError, KeyError, TypeError):
+                message_box("Запущенная KD98 Studio не отвечает. Закрой её через меню в трее и запусти снова.")
+                return
+            # A hidden, unresponsive Chromium process may accept ShowWindowAsync.
+            for _ in range(40):
+                if editor_visible():
+                    return
+                time.sleep(.1)
+            browser(api[:-4], recovery=True)
+            return
     try:
-        with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError:
+        # Checked before the profile is opened, so nothing is migrated or saved.
+        message_box(f"Порт {args.port} занят другой программой или уже запущенной KD98 Studio. "
+                    "Закрой её и запусти снова.", dialog=not args.no_browser)
+        raise SystemExit(1)
+    try:
+        app = Studio(args.profile)
+    except BaseException:
+        server.server_close()
+        raise
+    try:
+        with server:
             if app.profile_needs_save:
                 with app.condition:
                     app.save()

@@ -72,6 +72,15 @@ class WindowsUsb:
                 and self.product(handle, product, c.sizeof(product))
                 and product.value == PRODUCT)
 
+    def is_consumer(self, path):
+        if "vid_05ac&pid_024f&mi_01&col01#" not in path.lower():
+            return False
+        try:
+            with self.opened(path) as handle:
+                return self.is_kd98(handle)
+        except OSError:
+            return False
+
     def is_keyboard(self, path):
         if not KEYBOARD_INTERFACE.match(path):
             return False
@@ -115,13 +124,18 @@ class WindowsUsb:
     @contextmanager
     def connect(self):
         candidates = []
+        denied = False
         for path in self.paths():
             try:
                 with self.opened(path) as handle:
                     if self.is_rgb(handle):
                         candidates.append(path)
-            except OSError:
-                continue
+            except OSError as error:
+                denied |= getattr(error, "winerror", None) in (5, 32)
+        if not candidates:
+            if denied:
+                raise DeviceError("HID занят. Закрой другие программы подсветки и повтори проверку.")
+            raise DeviceError("KD98 не найдена. Подключи клавиатуру по USB и проверь кабель.")
         if len(candidates) != 1:
             raise DeviceError(f"Нужна одна подключённая Dark Project KD98. Найдено {len(candidates)}.")
         with self.opened(candidates[0], access=0xC0000000) as handle:

@@ -495,6 +495,8 @@ function updateUSB(frame) {
   if (frame.detail) alertText(frame.detail, status === "retry");
 }
 
+let reconnect = null;
+
 function startPreview() {
   const channel = new EventSource("/api/events?token=" + encodeURIComponent(token));
   channel.onmessage = event => {
@@ -512,6 +514,18 @@ function startPreview() {
   };
   channel.onerror = () => {
     $("usb-state").lastElementChild.textContent = "Связь с Studio потеряна";
+    // A restarted Studio issues a new token and rejects the old stream for good.
+    if (channel.readyState !== EventSource.CLOSED || reconnect) return;
+    reconnect = setInterval(async () => {
+      try {
+        const answer = await fetch("/api/state");
+        if (!answer.ok) return;
+        clearInterval(reconnect);
+        reconnect = null;
+        if ((await answer.json()).token !== token) location.reload();
+        else startPreview();
+      } catch {}
+    }, 2000);
   };
   return channel;
 }
@@ -791,12 +805,6 @@ async function start() {
   layout = data.keys;
   initializePro(data);
   document.querySelectorAll("[data-icon]").forEach(element => element.insertAdjacentHTML("afterbegin",icon(element.dataset.icon)));
-  buildKeyboard(); buildEffectMenu();
-  loadScene(data);
-  startHandlers(); startProHandlers(); startPreview();
-}
-
-document.addEventListener("DOMContentLoaded",()=>safely(start),{once:true});
   $("scene-groups").onclick = event => {
     const target = event.target.closest("[data-group]");
     if (!target) return;
@@ -804,3 +812,9 @@ document.addEventListener("DOMContentLoaded",()=>safely(start),{once:true});
     renderLibrary();
     $("scenes").scrollTop = 0;
   };
+  buildKeyboard(); buildEffectMenu();
+  loadScene(data);
+  startHandlers(); startProHandlers(); startPreview();
+}
+
+document.addEventListener("DOMContentLoaded",()=>safely(start),{once:true});

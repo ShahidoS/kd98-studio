@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/editor.js" defer></script>
   <script src="/pro.js" defer></script>
+  <script src="/fn.js" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -27,10 +28,13 @@
         </div>
       </details>
       <span id="usb-state" class="usb-state" role="status"><i></i><span>Предпросмотр</span></span>
+      <div class="kd-controls"><button id="setup-button" title="Мастер настройки">Мастер</button><button id="dial-button" title="Настроить колесо">Колесо</button>
+      <button id="fn-button" title="Назначения Fn и Base">Fn-клавиши</button></div>
       <button id="usb-button" class="button primary" data-icon="usb">На клавиатуру</button>
       <details class="menu" id="app-menu">
         <summary class="icon-button" data-icon="more" aria-label="Меню приложения"></summary>
         <div class="dropdown">
+
           <button data-pro="calibrate">Яркость и калибровка</button>
           <button data-pro="rules">Автоматизация</button>
           <button data-pro="diagnostics">Диагностика и источники</button>
@@ -45,11 +49,11 @@
       <section class="library-section scenes-section">
         <div class="section-title"><h2>Сцены</h2><button id="new-scene" class="icon-button subtle" data-icon="plus" aria-label="Новая сцена" title="Новая сцена"></button></div>
         <div class="search-row"><input id="scene-filter" type="search" placeholder="Поиск по сценам и тегам" aria-label="Поиск сцен"><button class="button small" id="favorite-filter" aria-label="Только избранное" aria-pressed="false">★</button></div>
+        <div id="scene-groups" aria-label="Категории сцен"><button aria-pressed="true" data-group="">Все</button><button aria-pressed="false" data-group="Новое">Новые</button><button aria-pressed="false" data-group="Работа">Работа</button><button aria-pressed="false" data-group="Нажатия">Отклик</button></div>
         <div id="scenes" class="scenes"></div>
       </section>
       <section class="library-section effect-section">
         <div class="section-title"><h2>Эффекты</h2></div>
-        <div id="scene-groups" aria-label="Категории сцен"><button aria-pressed="true" data-group="">Все</button><button aria-pressed="false" data-group="Новое">Новые</button><button aria-pressed="false" data-group="Работа">Работа</button><button aria-pressed="false" data-group="Нажатия">Отклик</button></div>
         <div class="search-row"><input id="effect-filter" type="search" placeholder="Найти эффект" aria-label="Поиск эффектов"></div>
         <div id="effects"></div>
       </section>
@@ -133,6 +137,104 @@
   <input type="file" id="pack-file" accept=".zip,.rgbpack,application/zip" hidden>
   <input type="file" id="media-file" accept="image/gif,image/webp,video/mp4,image/png" hidden>
   <dialog id="pro-dialog"><div id="pro-dialog-body"></div><div class="dialog-actions"><button class="button" data-pro="dialog-close">Закрыть</button></div></dialog>
+  <dialog id="setup" class="fn-dialog" aria-label="Мастер настройки KD98">
+    <div class="setup-shell">
+      <aside><div class="setup-brand"><img src="/logo.svg" width="30" height="30" alt="">KD98 Studio</div>
+        <ol id="setup-steps"><li>Подключение</li><li>Подсветка</li><li>Колесо</li><li>Сочетания Fn</li><li>Проверка</li><li>Готово</li></ol>
+        <small>Dark Project KD98<br>USB · 98 клавиш</small>
+      </aside>
+      <div class="setup-main">
+        <div class="setup-top"><span id="setup-count"></span><button class="button small" id="setup-close" aria-label="Закрыть мастер">Закрыть</button></div>
+        <section><h2>Подключи клавиатуру</h2><p>Проверим доступ к KD98 без записи в память.</p>
+          <div class="setup-card"><strong>01　Подключи USB-кабель</strong><p>Оставь подключённой одну KD98.</p></div>
+          <div class="setup-card"><strong>02　Закрой другие RGB-редакторы</strong><p>Studio остановит собственный поток перед записью Fn.</p></div>
+          <button id="setup-skip">Больше не показывать при запуске</button></section>
+        <section><h2>Выбери подсветку</h2><p>USB подключён. Выбранная сцена сохранится в редакторе при переходе дальше.</p>
+          <div class="setup-card"><label>Сцена RGB<select id="setup-rgb"></select></label><canvas id="setup-preview" width="760" height="254" aria-label="Предпросмотр сцены на KD98"></canvas><div id="setup-palette"></div></div>
+          <p>Чтобы запустить подсветку после настройки, нажми «На клавиатуру».</p></section>
+        <section><h2>Настрой колесо</h2><p>Без модификаторов остаются громкость и отключение звука. Удерживай клавишу и поверни или нажми колесо.</p>
+          <div id="setup-dial"></div>
+          <div class="dial-actions"><button class="button small" id="dial-default">Рекомендуемые</button><button class="button small" id="dial-off">Отключить</button><button class="button small" id="dial-save">Применить</button></div>
+          <p>Новые режимы включает «Применить». «Отключить» сразу выключает все режимы. Музыка включается только вручную. Пока модификатор удерживается на KD98, сочетание с громкостью занято в Windows для всех клавиатур.</p>
+          <output id="dial-status" aria-live="polite"></output></section>
+        <section><h2>Быстрые действия</h2><p>Отметь только нужные сочетания. Серые галочки показывают сохранённые назначения.</p>
+          <div id="setup-combos"></div><p>Новые назначения заменят штатные функции этих сочетаний. Изменить сохранённые команды можно в «Fn-клавиши».</p></section>
+        <section><h2>Проверь Fn-слой</h2><p>Dry-run пройден · 576 байт · 9 пакетов</p><div id="setup-list" class="setup-card"></div>
+          <p>Экспериментальная запись заменит весь слой Fn. Пустые слоты сбросятся. Base сохранится.</p>
+          <details><summary>Посмотреть пакеты</summary><pre class="fn-log" id="setup-log"></pre></details>
+          <button id="setup-local">Завершить без записи Fn</button></section>
+        <section><h2 id="setup-result">Настройка завершена</h2><p id="setup-finish"></p><p>Управление колесом доступно из меню Studio. Для запуска RGB нажми «На клавиатуру».</p>
+          <a href="/docs/fn-remap.md" target="_blank" rel="noopener">Инструкция по Fn и сбросу ↗</a></section>
+        <div id="setup-status" role="status"></div>
+        <div class="setup-bottom"><button class="button" id="setup-back">Назад</button><button class="button primary" id="setup-next"></button></div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="fn-dialog" class="fn-dialog">
+    <form method="dialog" class="fn-close-row"><button class="button small" value="cancel">Закрыть</button></form>
+    <h2>Назначения клавиш</h2>
+    <p class="pro-hint">Нажми букву или цифру на клавиатуре либо выбери клавишу на схеме. Затем выбери действие.</p>
+    <div class="fn-toolbar">
+      <label>Слой
+        <select id="fn-layer">
+          <option value="fn">Fn (удержание Fn)</option>
+          <option value="base">Base (без Fn)</option>
+        </select>
+      </label>
+      <span id="fn-selected">клавиша не выбрана</span>
+    </div>
+    <div class="fn-stage"><div id="fn-board" class="fn-board" aria-label="Раскладка для remap"></div></div>
+    <div id="fn-list"></div>
+    <div class="fn-editor">
+      <div id="fn-quick" aria-label="Быстрые назначения"></div>
+      <details id="fn-advanced"><summary>Другое действие или сочетание</summary>
+      <label>Действие
+        <select id="fn-kind">
+          <option value="default">Заводское действие</option>
+          <option value="disabled">Отключить (не проверено на KD98)</option>
+          <option value="key">Клавиша / сочетание</option>
+          <option value="media">Медиа</option>
+          <option value="mouse">Мышь (не проверено на KD98)</option>
+        </select>
+      </label>
+      <div id="fn-key-opts" class="fn-opts" hidden>
+        <label>Код <select id="fn-code"></select></label>
+        <label class="toggle-label"><input id="fn-ctrl" type="checkbox"><span>Ctrl</span></label>
+        <label class="toggle-label"><input id="fn-shift" type="checkbox"><span>Shift</span></label>
+        <label class="toggle-label"><input id="fn-alt" type="checkbox"><span>Alt</span></label>
+        <label class="toggle-label"><input id="fn-win" type="checkbox"><span>Win</span></label>
+      </div>
+      <div id="fn-media-opts" class="fn-opts" hidden>
+        <label>Медиа <select id="fn-media"></select></label>
+      </div>
+      <div id="fn-mouse-opts" class="fn-opts" hidden>
+        <label>Кнопка
+          <select id="fn-mouse">
+            <option value="">— выбери кнопку —</option>
+            <option value="left">Левая</option>
+            <option value="right">Правая</option>
+            <option value="middle">Средняя</option>
+            <option value="double">Двойной клик</option>
+            <option value="btn4">Btn4</option>
+            <option value="btn5">Btn5</option>
+            <option value="wheelup">Колесо ↑</option>
+            <option value="wheeldown">Колесо ↓</option>
+          </select>
+        </label>
+      </div>
+      </details>
+      <div class="pro-buttons">
+        <button type="button" class="button small" id="fn-reset-key">Сбросить клавишу</button>
+        <button type="button" class="button small" id="fn-clear-layer">Очистить слой</button>
+        <button type="button" class="button small" id="fn-probe">Проверить USB</button>
+        <button type="button" class="button small" id="fn-dry">Проверить пакеты</button>
+        <button type="button" class="button primary" id="fn-write">Записать Fn</button>
+      </div>
+      <div role="status" id="fn-status"></div>
+      <small id="fn-notes"></small>
+      <pre id="fn-log" class="fn-log"></pre>
+    </div>
+  </dialog>
   <canvas id="preset-preview" width="227" height="95" hidden aria-hidden="true"></canvas>
   <div id="notice" role="status" class="notice" hidden></div>
 </body>

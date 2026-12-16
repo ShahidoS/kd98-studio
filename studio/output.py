@@ -20,6 +20,7 @@ class UsbOutput:
         self.status = status
         self.transport = transport
         self.fps = fps
+        self.bus_guard = threading.Lock()
         self.event = threading.Event()
         self.frame_event = threading.Event()
         self.requested = False
@@ -58,9 +59,12 @@ class UsbOutput:
             while self.requested and not self.finished:
                 connected = False
                 try:
-                    with self.transport().connect() as bus:
-                        connected = True
-                        self.stream(bus, conservative=conservative)
+                    with self.bus_guard:
+                        if not self.requested or self.finished:
+                            break
+                        with self.transport().connect() as bus:
+                            connected = True
+                            self.stream(bus, conservative=conservative)
                 except (OSError, DeviceError) as error:
                     conservative |= connected
                     self.event.clear()

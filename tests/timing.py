@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 import base64
+import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"studio"))
@@ -45,7 +46,8 @@ for duration in (500,1350,60000):
 js=scene("custom_shader","continuous",shader_language="js",shader="function render(){ return [1,0,0,1]; }")
 with patch.object(studio.threading.Thread,"start"),patch.object(studio,"WindowsState"),patch.object(
         studio.Studio,"read_profile",return_value=({"scene":js},"scene",studio.USB_FPS)):
-    app=studio.Studio(None)
+    with tempfile.TemporaryDirectory() as test_dir:
+        app=studio.Studio(Path(test_dir)/"profile.json")
 spec=js["layers"][0]
 packet={"id":"test","kind":"shader","scene":"scene","run":"A"}
 frame=base64.b64encode(bytes([255,0,0,255])*len(LIGHTS)).decode()

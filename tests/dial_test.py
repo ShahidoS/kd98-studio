@@ -1,0 +1,242 @@
+"""Dry checks for the KD98 wheel. No OS hotkeys, media commands, audio or USB I/O."""
+from pathlib import Path
+import sys
+import threading
+import time
+from unittest.mock import Mock, patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"studio"))
+import studio_dial
+from studio_dial import PAIR_WINDOW, StudioDial
+
+UP, DOWN, MUTE, RELEASED = bytes([1,0xE9,0]), bytes([1,0xEA,0]), bytes([1,0xE2,0]), bytes(3)
+HOTKEY = {-1:1, 0:2, 1:3}  # WM_HOTKEY ids for volume down, mute, volume up
+
+
+def dial_for(settings, studio=None):
+    dial = StudioDial(studio or Mock())
+    dial.key_down = Mock(return_value=True)
+    dial.configure(settings)
+    return dial
+
+
+def click(dial, report, direction, order="device"):
+    """One physical click: the HID report and WM_HOTKEY in either order, then release."""
+    if order == "device":
+        dial.report(1,report)
+        dial.hotkey(1,HOTKEY[direction])
+    else:
+        dial.hotkey(1,HOTKEY[direction])
+        dial.report(1,report)
+    dial.report(1,RELEASED)
+    dial.previous = 0  # skip the rate limit between test clicks
+
+
+with patch("studio_dial.c.WinDLL", create=True):
+    dial = dial_for({"Ctrl":"music"})
+    user = dial.user
+    dial.apply = Mock(return_value="OK")
+
+    # No modifier: the wheel is plain volume and Studio stays out of it.
+    click(dial,UP,1)
+    assert not dial.apply.called and not user.RegisterHotKey.called and not dial.reserved
+
+    # A modifier on the KD98 reserves the three volume keys for that modifier only.
+    dial.modifier("ControlLeft",True)
+    assert [call.args[1:] for call in user.RegisterHotKey.call_args_list] == [(1,2,0xAE),(2,2,0xAD),(3,2,0xAF)]
+    # Ctrl + volume from another keyboard, a headset or a script: WM_HOTKEY without a KD98 report.
+    dial.hotkey(1,3)
+    dial.hotkey(1,3)
+    assert not dial.apply.called
+    # A KD98 report long after that stray hotkey is not paired with it.
+    dial.pending["windows",1] = time.monotonic() - PAIR_WINDOW - .01
+    dial.report(1,UP)
+    dial.report(1,RELEASED)
+    assert not dial.apply.called
+    # A KD98 report that Windows did not turn into the reserved hotkey.
+    dial.pending.clear()
+    dial.report(1,UP)
+    dial.report(1,RELEASED)
+    dial.pending["device",1] = time.monotonic() - PAIR_WINDOW - .01
+    dial.hotkey(1,3)
+    assert not dial.apply.called
+    dial.pending.clear()
+
+    # Both arrival orders give exactly one action.
+    click(dial,UP,1,"device")
+    dial.apply.assert_called_once_with("music",1,1)
+    click(dial,DOWN,-1,"windows")
+    click(dial,MUTE,0,"device")
+    assert [call.args[:2] for call in dial.apply.call_args_list] == [("music",1),("music",-1),("music",0)]
+    assert dial.last.startswith("Ctrl") and not dial.error
+
+    # Auto-repeat without a release report is one click, in both orders.
+    count = dial.apply.call_count
+    dial.report(1,UP); dial.hotkey(1,3)
+    for _ in range(5):
+        dial.previous = 0
+        dial.report(1,UP); dial.hotkey(1,3)
+    assert dial.apply.call_count == count + 1
+    dial.report(1,RELEASED)
+    # Two quick clicks of a track command are limited to one.
+    dial.pending.clear()
+    dial.previous = 0
+    dial.report(1,UP); dial.hotkey(1,3); dial.report(1,RELEASED)
+    dial.report(1,UP); dial.hotkey(1,3); dial.report(1,RELEASED)
+    assert dial.apply.call_count == count + 2
+
+    # Releasing the modifier frees every reservation and forgets half-seen events.
+    dial.pending["windows",1] = time.monotonic()
+    dial.modifier("ControlLeft",False)
+    assert not dial.reserved and not dial.pending and dial.armed is None
+    assert [call.args[1] for call in user.UnregisterHotKey.call_args_list[-3:]] == [1,2,3]
+    count = dial.apply.call_count
+    click(dial,UP,1)
+    assert dial.apply.call_count == count
+
+    # A click that began before the modifier went down does not fire when it is pressed.
+    dial.report(1,UP)
+    dial.modifier("ControlLeft",True)
+    dial.report(1,UP); dial.hotkey(1,3)
+    assert dial.apply.call_count == count
+    dial.report(1,RELEASED)
+    dial.modifier("ControlLeft",False)
+
+    # Two modifiers held together arm nothing. A modifier without a mode arms nothing.
+    dial.modifier("ControlLeft",True); dial.modifier("ShiftLeft",True)
+    assert not dial.reserved and dial.armed is None
+    click(dial,UP,1)
+    dial.modifier("ControlLeft",False)
+    assert not dial.reserved and dial.armed is None  # Shift has no mode
+    click(dial,UP,1)
+    dial.modifier("ShiftLeft",False)
+    dial.modifier("AltLeft",True)
+    assert not dial.reserved
+    dial.modifier("AltLeft",False)
+    # Left and right keys of one modifier count as one hold until both are up.
+    dial.modifier("ControlLeft",True); dial.modifier("ControlRight",True)
+    assert not dial.reserved
+    dial.modifier("ControlRight",False)
+    assert dial.armed == "Ctrl"
+    dial.modifier("ControlLeft",False)
+    assert dial.apply.call_count == count and not dial.reserved
+
+    # Missed key release (lock screen, sleep): the timer frees the reservation.
+    dial.modifier("ControlLeft",True)
+    dial.tick()
+    assert dial.armed == "Ctrl" and len(dial.reserved) == 3
+    dial.key_down.return_value = False
+    dial.tick()
+    assert not dial.reserved and dial.armed is None and not dial.held
+    dial.key_down.return_value = True
+
+    # USB unplugged or the tray exits with the modifier held.
+    dial.modifier("ControlLeft",True)
+    dial.report(1,UP)
+    dial.unplugged()
+    assert not dial.reserved and not dial.held and not dial.pending and dial.down is None
+
+    # Another program owns the hotkey: nothing stays half-registered and the UI is told.
+    user.RegisterHotKey.side_effect = [1,0]
+    user.UnregisterHotKey.reset_mock()
+    dial.modifier("ControlLeft",True)
+    assert not dial.reserved and dial.armed is None and "занято" in dial.error
+    assert user.UnregisterHotKey.call_count == 1
+    user.RegisterHotKey.side_effect = None
+    dial.modifier("ControlLeft",False)
+    assert dial.describe() == {"modes":{"Ctrl":"music"}, "armed":None, "last":dial.last, "error":dial.error}
+
+    # Settings: unknown names are refused, "off" means absent, nothing is on by default.
+    for bad in (None, [], {"Win":"light"}, {"Shift":"volume"}, {"Shift":None}):
+        try:
+            dial.configure(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+    assert dial.settings == {"Ctrl":"music"}
+    dial.configure({"Shift":"off","Ctrl":"off","Alt":"off"})
+    assert dial.settings == {} and StudioDial(Mock()).settings == {}
+    dial.modifier("ControlLeft",True)
+    assert not dial.reserved and not dial.held
+    click(dial,UP,1)
+    assert dial.apply.call_count == count
+
+    # Only the music mode issues an app command, exactly one per click, and only when chosen.
+    assert not user.DefWindowProcW.called
+    music = dial_for({"Ctrl":"music"})
+    music.modifier("ControlRight",True)
+    click(music,UP,1); click(music,DOWN,-1,"windows"); click(music,MUTE,0)
+    assert [call.args for call in music.user.DefWindowProcW.call_args_list] == [
+        (1,0x319,1,11 << 16),(1,0x319,1,12 << 16),(1,0x319,1,14 << 16)]
+
+    # Brightness, scenes and timeline never issue a media command.
+    class App:
+        def __init__(self):
+            self.condition = threading.RLock()
+            self.projects = {name:{"favorite":name in "bd","name":name.upper()} for name in "abcd"}
+            self.manual_active, self.dim, self.playing = "a", False, True
+            self.zone_level = {"keys":.9}
+            self.scene, self.position = {"duration":1000}, 900
+            self.fail = None
+        def select(self, key):
+            if self.fail:
+                raise self.fail
+            self.manual_active = key
+            return self.projects[key]
+        def tray_command(self, command):
+            if command == "cinema": self.dim = not self.dim
+            elif command == "pause": self.playing = not self.playing
+            else: self.zone_level["keys"] = min(1,max(0,self.zone_level["keys"] + (.1 if command == "brighter" else -.1)))
+
+    app = App()
+    jobs = []
+    dial = StudioDial(app, jobs.append)
+    dial.user.DefWindowProcW.reset_mock()  # one mocked user32 is shared by every instance
+    dial.key_down = Mock(return_value=True)
+    dial.configure({"Shift":"light","Alt":"scenes","Ctrl":"timeline"})
+    # Saving work is handed over, not run inside the Windows message handler.
+    dial.modifier("AltLeft",True)
+    click(dial,UP,1)
+    assert app.manual_active == "a" and len(jobs) == 1
+    jobs.pop()()
+    assert app.manual_active == "b" and dial.last == "Alt · B"   # favourites only, from two up
+    dial.defer = lambda action: action()
+    click(dial,UP,1); assert app.manual_active == "d"
+    click(dial,UP,1); assert app.manual_active == "b"
+    click(dial,DOWN,-1,"windows"); assert app.manual_active == "d"
+    app.projects["d"]["favorite"] = False                   # one favourite: the whole library
+    click(dial,UP,1); assert app.manual_active == "a"
+    click(dial,DOWN,-1); assert app.manual_active == "d"
+    click(dial,MUTE,0); assert not app.playing and dial.last == "Alt · Пауза"
+    click(dial,MUTE,0); assert app.playing
+    app.fail = OSError("диск переполнен")                   # the profile could not be saved
+    click(dial,UP,1)
+    assert app.manual_active == "d" and "диск" in dial.error
+    app.fail = None
+    click(dial,UP,1); assert app.manual_active == "a" and not dial.error
+    dial.modifier("AltLeft",False)
+
+    dial.modifier("ShiftRight",True)
+    for _ in range(4):
+        click(dial,UP,1)
+    assert app.zone_level["keys"] == 1 and dial.last == "Shift · Яркость 100%"
+    for _ in range(14):
+        click(dial,DOWN,-1,"windows")
+    assert app.zone_level["keys"] == 0
+    click(dial,MUTE,0); assert app.dim and dial.last == "Shift · RGB выключен"
+    click(dial,UP,1); assert dial.last == "Shift · RGB выключен"   # turning while off says so
+    click(dial,MUTE,0); assert not app.dim
+    dial.modifier("ShiftRight",False)
+
+    dial.modifier("ControlLeft",True)
+    click(dial,UP,1); assert app.position == 1000
+    click(dial,UP,1); assert app.position == 1000
+    app.position = 100
+    click(dial,DOWN,-1); click(dial,DOWN,-1); assert app.position == 0
+    app.playing = False
+    click(dial,UP,1); assert app.position == 250 and not app.playing
+    click(dial,MUTE,0); assert app.playing
+    dial.stop()
+    assert not dial.user.DefWindowProcW.called and not dial.reserved
+print("PASS: wheel pairing in both orders, stray and late events, repeats, modifiers, stuck reservation, "
+      "hotkey conflict, scene/brightness/timeline limits, no media command outside the music mode")

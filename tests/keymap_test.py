@@ -44,6 +44,8 @@ assert table[-2:] == b"\xAA\x55"
 assert sum(table) == sum(bytes.fromhex("03920100 02004600 AA55"))  # every other slot keeps the factory value
 assert encode_layer({}) == bytes(574) + b"\xAA\x55" == encode_layer(None)
 assert encode_layer({62: CALC}) == encode_layer({"62": CALC})
+# "My Computer" is how the stock driver opens Explorer: a launcher usage, not Win + E.
+assert encode_layer({63: {"kind": "media", "usage": 0x194}})[252:256] == bytes.fromhex("03940100")
 assert encode_action({"kind": "key", "code": 0x16, "shift": True, "win": True}) == bytes((2, 0x0A, 0x16, 0))
 assert encode_action({"kind": "key", "code": 0xE1}) == bytes((2, 0x02, 0, 0))
 for _, code in HID_KEYS:

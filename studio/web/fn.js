@@ -243,7 +243,7 @@
     end:["End · конец строки",{kind:"key",code:77}],
     shot:["Снимок области",{kind:"key",code:22,shift:true,win:true}],
     clip:["История буфера",{kind:"key",code:25,win:true}],
-    explorer:["Проводник",{kind:"key",code:8,win:true}],
+    explorer:["Проводник",{kind:"media",usage:404}],
     task:["Диспетчер задач",{kind:"key",code:41,ctrl:true,shift:true}],
     reopen:["Вернуть вкладку",{kind:"key",code:23,ctrl:true,shift:true}],
     search:["Поиск Windows",{kind:"key",code:22,win:true}],

@@ -71,7 +71,9 @@ HID_KEYS = [
 MEDIA = [
     ("Play/Pause", 0xCD), ("Stop", 0xB7), ("Prev", 0xB6), ("Next", 0xB5),
     ("Vol+", 0xE9), ("Vol-", 0xEA), ("Mute", 0xE2),
-    ("Calc", 0x192), ("Mail", 0x18A), ("Media", 0x183),
+    ("Calc", 0x192), ("Mail", 0x18A), ("Media", 0x183), ("My Computer", 0x194),
+    ("Browser home", 0x223), ("Browser back", 0x224), ("Browser forward", 0x225), ("Browser stop", 0x226),
+    ("Browser refresh", 0x227), ("Browser favorites", 0x22A), ("Browser search", 0x221),
 ]
 
 MOD_CTRL, MOD_SHIFT, MOD_ALT, MOD_WIN = 0x01, 0x02, 0x04, 0x08

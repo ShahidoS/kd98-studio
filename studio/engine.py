@@ -111,7 +111,7 @@ def normalize(scene):
     return result
 
 
-def defaults(version=7):
+def defaults(version=8):
     def layer(key, kind, name, **params):
         return {"id": key, "kind": kind, "name": name, "color_space": "rgb", **params}
 
@@ -325,7 +325,52 @@ def defaults(version=7):
     ]
     for tag, scene in extra:
         scene["tags"] = [tag, "Новое", "60 FPS"]
-    return [normalize(s) for s in scenes + fresh + [item for _, item in extra]]
+    extra = [item for _, item in extra]
+    if version == 7:
+        return [normalize(s) for s in scenes + fresh + extra]
+    for scene in extra:
+        scene["tags"].remove("Новое")
+
+    latest = [
+        ("Работа",preset("browser-tabs","Вкладки",60,9000,
+            layer("page","gradient_shift","Ночная страница",color="#0E1830",color2="#2F4670"),
+            accent("Переключение","#5CF0D2","ControlLeft","Tab"),
+            accent("Открыть и закрыть","#FFB75E","KeyT","KeyW","KeyN"),
+            accent("Адрес и обновление","#F58AB4","KeyL","KeyR","F5"),
+            accent("Вкладки по номеру","#8FA8FF","Digit1","Digit2","Digit3","Digit4","Digit5","Digit6","Digit7","Digit8","Digit9"),
+            layer("tap","reactive_fade","Отклик",color="#FFFFFF",color2="#7FD8FF",life=420),brightness=.6)),
+        ("Работа",preset("spreadsheet","Таблицы",60,8400,
+            layer("sheet","gradient_shift","Зелёная сетка",color="#0F2A22",color2="#2F6650"),
+            layer("pad","wave_linear","Цифровой блок",scope="pick",targets=["numpad"],angle=90,
+                  color="#4FC79A",color2="#D8FFE9"),
+            accent("Переход по ячейкам","#FFD27A","Tab","Enter","arrows"),
+            accent("Правка","#FF8F6B","F2","Delete","Backspace"),
+            layer("tap","press","Ввод",color="#FFFFFF",color2="#9DF0C4",life=480),brightness=.58)),
+        ("Работа",preset("focus-breath","Фокус",60,7000,
+            layer("calm","gradient_shift","Спокойная вода",color="#123A4A",color2="#3FA7A0"),
+            layer("pulse","breath","Ровное дыхание",color="#1D5560",color2="#7FE0D2",opacity=40),
+            layer("tap","reactive_fade","Мягкий отклик",color="#E9FFFA",color2="#5CC9C0",life=700),brightness=.42)),
+        ("Игры",preset("shooter-loadout","Шутер · WASD",60,4200,
+            layer("steel","wave_diamond","Сталь",color="#150C12",color2="#3D2230"),
+            layer("move","solid","Движение",scope="pick",targets=["wasd"],color="#FF5A4F"),
+            accent("Действия","#FFC857","KeyR","KeyE","KeyF","KeyG","KeyQ"),
+            accent("Бег, присед, прыжок","#62D6FF","ShiftLeft","ControlLeft","Space"),
+            accent("Оружие","#C9A3FF","Digit1","Digit2","Digit3","Digit4","Digit5"),
+            layer("hit","reactive_fade","Отклик",color="#FFFFFF",color2="#FF7A5C",life=320))),
+        ("Игры",preset("survival-hotbar","Выживание · хотбар",60,6800,
+            layer("forest","wave_linear","Лес",angle=35,color="#0D1F14",color2="#2F5233"),
+            accent("Хотбар","#FF9F45","Digit1","Digit2","Digit3","Digit4","Digit5","Digit6"),
+            accent("Инвентарь, карта, действие","#7FE3C4","Tab","KeyG","KeyE"),
+            layer("move","solid","Движение",scope="pick",targets=["wasd"],color="#E8F3D6"),
+            accent("Бег, присед, прыжок","#D7B26A","ShiftLeft","ControlLeft","Space"),
+            layer("spark","reactive_sparks","Искры костра",color="#FFB347",color2="#FFF0C9",life=520))),
+        ("Атмосфера",preset("quiet-night","Тихая ночь",60,12000,
+            layer("ember","gradient_shift","Угли",color="#2A1206",color2="#7A3A12"),
+            layer("tap","reactive_fade","Тёплый след",color="#FFC98A",color2="#8A3F14",life=900),brightness=.22)),
+    ]
+    for tag, scene in latest:
+        scene["tags"] = [tag, "Новое", "60 FPS"]
+    return [normalize(s) for s in scenes + fresh + extra + [item for _, item in latest]]
 
 
 @dataclass(frozen=True)

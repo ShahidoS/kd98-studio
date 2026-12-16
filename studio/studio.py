@@ -115,7 +115,7 @@ class Studio:
             if not scenes:
                 raise ValueError("Empty profile")
             self.profile_needs_save = data.get("presetVersion") != PRESET_VERSION
-            if self.profile_needs_save and data.get("presetVersion") not in (5,6):
+            if self.profile_needs_save and data.get("presetVersion") not in (5,6,7):
                 self.rules = [
                     rule for rule in self.rules
                     if not isinstance(rule, dict) or rule.get("scene") not in LEGACY_PRESET_IDS

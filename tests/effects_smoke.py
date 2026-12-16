@@ -13,7 +13,7 @@ import time
 assert len(LIGHTS) == len(KEYS) == 98
 rgb_size = len(LIGHTS) * 3
 presets = {scene["id"]: scene for scene in defaults()}
-assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 26 + [90] * 5
+assert sorted(scene["usbFps"] for scene in presets.values()) == [60] * 32 + [90] * 5
 assert [scene["usbFps"] for scene in import_pack(export_pack(presets.values()))] == [
     scene["usbFps"] for scene in presets.values()
 ]
@@ -30,12 +30,24 @@ updated = library_from_profile({"presetVersion":5, "scenes":old_library[:-1]})
 assert updated[old_library[0]["id"]]["name"] == "Personal"
 assert updated[old_library[1]["id"]]["favorite"]
 assert old_library[-1]["id"] not in updated
-assert len(updated) == 30
+assert len(updated) == 36
 v6 = defaults(6)
 v6[4]["settings"]["brightness"] = .34
 v7 = library_from_profile({"presetVersion":6, "scenes":v6})
-assert len(v7) == 31 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
-assert sum("Новое" in s["tags"] for s in v7.values()) == 10
+assert len(v7) == 37 and v7[v6[4]["id"]]["settings"]["brightness"] == .34
+assert sum("Новое" in s["tags"] for s in v7.values()) == 6
+# v7 to v8: six scenes are added. Edited, renamed and deleted presets stay as the user left them.
+old = defaults(7)
+assert len(old) == 31 and sum("Новое" in s["tags"] for s in old) == 10
+old[2]["layers"] = old[2]["layers"][:1]
+old[3]["favorite"] = True
+removed = old.pop()["id"]
+v8 = library_from_profile({"presetVersion":7, "scenes":old})
+assert len(v8) == 36 and removed not in v8 and v8[old[2]["id"]]["layers"] == old[2]["layers"]
+assert v8[old[3]["id"]]["favorite"] and "Новое" not in v8[old[5]["id"]]["tags"]
+assert {key for key, s in v8.items() if "Новое" in s["tags"]} == {
+    "browser-tabs", "spreadsheet", "focus-breath", "shooter-loadout", "survival-hotbar", "quiet-night"}
+assert list(library_from_profile({"presetVersion":8, "scenes":list(v8.values())})) == list(v8)
 for preset_id, scene in presets.items():
     fps = scene["usbFps"]
     renderer = Renderer(scene)

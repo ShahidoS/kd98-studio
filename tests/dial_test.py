@@ -48,11 +48,20 @@ with patch("studio_dial.c.WinDLL", create=True):
     dial.hotkey(1,3)
     dial.hotkey(1,3)
     assert not dial.apply.called
-    # A KD98 report long after that stray hotkey is not paired with it.
+    # Studio took those presses from Windows, so it hands them back as plain volume: the second press
+    # gives back the first, the timer gives back the second once the pairing window has passed.
+    assert [call.args for call in user.DefWindowProcW.call_args_list] == [(1,0x319,1,10 << 16)]
+    assert user.SetTimer.call_args.args[:2] == (1,2)
+    dial.tick()
+    assert user.DefWindowProcW.call_count == 1 and not user.KillTimer.called   # still inside the window
+    dial.pending["windows",1] -= PAIR_WINDOW + .01
+    dial.tick()
+    assert user.DefWindowProcW.call_count == 2 and not dial.pending and user.KillTimer.call_args.args == (1,2)
+    # A KD98 report long after a stray hotkey is not paired with it, and the hotkey is handed back too.
     dial.pending["windows",1] = time.monotonic() - PAIR_WINDOW - .01
     dial.report(1,UP)
     dial.report(1,RELEASED)
-    assert not dial.apply.called
+    assert not dial.apply.called and user.DefWindowProcW.call_count == 3
     # A KD98 report that Windows did not turn into the reserved hotkey.
     dial.pending.clear()
     dial.report(1,UP)
@@ -162,7 +171,8 @@ with patch("studio_dial.c.WinDLL", create=True):
     assert dial.apply.call_count == count
 
     # Only the music mode issues an app command, exactly one per click, and only when chosen.
-    assert not user.DefWindowProcW.called
+    assert all(call.args[3] >> 16 in (8,9,10) for call in user.DefWindowProcW.call_args_list)  # volume handed back, no media command
+    user.DefWindowProcW.reset_mock()
     music = dial_for({"Ctrl":"music"})
     music.modifier("ControlRight",True)
     click(music,UP,1); click(music,DOWN,-1,"windows"); click(music,MUTE,0)

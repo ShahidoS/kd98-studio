@@ -69,6 +69,9 @@ class StudioDial:
         self.user.DefWindowProcW.restype = c.c_ssize_t
         self.user.GetAsyncKeyState.argtypes = [c.c_int]
         self.user.GetAsyncKeyState.restype = c.c_short
+        self.user.SetTimer.argtypes = [w.HWND,c.c_size_t,w.UINT,c.c_void_p]
+        self.user.KillTimer.argtypes = [w.HWND,c.c_size_t]
+        self.window = None       # the message window, known from the first reserved key press
         self.held = set()
         self.armed = None
         self.reserved = []
@@ -147,6 +150,7 @@ class StudioDial:
         Raw Input can miss a key release (lock screen, secure desktop, sleep).
         Without this check Shift/Ctrl/Alt + volume would stay reserved.
         """
+        self.flush()
         stale = {token for token in self.held if not self.key_down(token[0])}
         if stale:
             self.held -= stale
@@ -226,7 +230,33 @@ class StudioDial:
 
     def hotkey(self, window, index):
         if index in self.reserved:
+            self.window = window
             self.match(window, "windows", index - 2)
+
+    def foreign(self, direction):
+        """Give a volume step back to Windows.
+
+        The reservation takes the volume keys of every device. A press that no
+        KD98 report confirms came from a headset, another keyboard or a script,
+        and it must still change the volume.
+        """
+        if self.window is not None:
+            self.user.DefWindowProcW(self.window, 0x319, self.window, {-1:9, 0:8, 1:10}[direction] << 16)
+
+    def flush(self):
+        """Hand back the reserved presses that waited for a KD98 report in vain."""
+        now = time.monotonic()
+        waiting = False
+        for (source, direction), seen in list(self.pending.items()):
+            if source != "windows":
+                continue
+            if now - seen > PAIR_WINDOW:
+                del self.pending[source,direction]
+                self.foreign(direction)
+            else:
+                waiting = True
+        if not waiting and self.window is not None:
+            self.user.KillTimer(self.window, 2)
 
     def match(self, window, source, direction):
         name = self.armed
@@ -234,6 +264,13 @@ class StudioDial:
         other = "device" if source == "windows" else "windows"
         seen = self.pending.pop((other,direction), None)
         if seen is None or now - seen > PAIR_WINDOW:
+            if seen is not None and other == "windows":
+                self.foreign(direction)  # too old to be this click: it was another device
+            if source == "windows":
+                if (source,direction) in self.pending:
+                    self.foreign(direction)  # the previous press of a held key got no report either
+                # The wheel's timer ticks four times a second: ask for a check right after the pairing window.
+                self.user.SetTimer(window, 2, int(PAIR_WINDOW*1000)+20, None)
             self.pending[source,direction] = now
             return
         mode = self.settings.get(name)

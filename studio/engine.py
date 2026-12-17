@@ -117,7 +117,7 @@ RETIRED = ("desk-linen", "arena-mint", "violet-mist", "deep-current", "after-hou
            "browser-tabs", "spreadsheet", "focus-breath", "quiet-night")
 
 
-def defaults(version=11):
+def defaults(version=12):
     def layer(key, kind, name, **params):
         return {"id": key, "kind": kind, "name": name, "color_space": "rgb", **params}
 
@@ -437,7 +437,19 @@ def defaults(version=11):
         still("calm-paper", "Ровный тёплый свет",
             layer("base", "solid", "Тёплый белый", color="#FFD2A0"), brightness=.3),
     ]
-    return [normalize(s) for s in current + [hud] + calm]
+    if version == 11:
+        return [normalize(s) for s in current + [hud] + calm]
+    # The side in CS2 picks the base colour: sand for T, the blue above for CT and for games without sides.
+    t_side = [{"kind": "game.t"}]
+    floor, move, run, state, tap = hud["layers"]
+    sided = preset("game-hud", hud["name"], 60, 9000,
+        floor, layer("floor-t", "gradient_shift", "Тёмный фон · T", color="#140D05", color2="#2E2110", conditions=t_side),
+        move, layer("move-t", "solid", "Движение · T", scope="pick", targets=["wasd"], color="#B8922E", conditions=t_side),
+        run, layer("run-t", "solid", "Бег, присед, прыжок · T", scope="pick",
+                   targets=["ShiftLeft", "ControlLeft", "Space"], color="#8C6A1F", conditions=t_side),
+        state, tap, brightness=.7)
+    sided["tags"] = list(hud["tags"])
+    return [normalize(s) for s in current + [sided] + calm]
 
 
 @dataclass(frozen=True)

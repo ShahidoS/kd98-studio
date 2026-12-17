@@ -69,7 +69,13 @@ v11 = library_from_profile({"presetVersion":10, "active":"game-hud", "scenes":de
 calm = [s for s in v11.values() if "Спокойные" in s["tags"]]
 assert list(v11)[:29] == [s["id"] for s in defaults(10)] and len(calm) == 5
 assert all(layer["kind"] == "solid" for s in calm for layer in s["layers"]) and all(s["settings"]["brightness"] <= .45 for s in calm)
-assert [l["kind"] for l in v10["game-hud"]["layers"]] == ["gradient_shift","solid","solid","game_state","reactive_fade"]
+assert [l["kind"] for l in defaults(10)[-1]["layers"]] == ["gradient_shift","solid","solid","game_state","reactive_fade"]
+# v11 to v12: the game HUD takes the player's side in CS2 for its base colour; an edited copy is left alone.
+v12 = library_from_profile({"presetVersion":11, "scenes":defaults(11)})
+assert list(v12) == [s["id"] for s in defaults()] and v12["game-hud"] == presets["game-hud"] == v10["game-hud"]
+assert [l["id"] for l in v12["game-hud"]["layers"] if l.get("conditions") == [{"kind":"game.t"}]] == ["floor-t","move-t","run-t"]
+edited = [{**s, "name":"Мой HUD"} if s["id"] == "game-hud" else s for s in defaults(11)]
+assert len(library_from_profile({"presetVersion":11, "scenes":edited})["game-hud"]["layers"]) == 5
 # A profile written by a newer Studio is taken as it is.
 assert library_from_profile({"presetVersion":PRESET_VERSION + 1, "scenes":[existing]}) == {"personal": existing}
 for preset_id, scene in presets.items():

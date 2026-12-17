@@ -15,7 +15,7 @@ BINDINGS = ("audio.bass", "audio.mid", "audio.high", "audio.volume", "audio.left
             "sys.cpu_load", "sys.ram_usage", "sys.battery", "typing.wpm", "lfo.sine", "lfo.triangle", "lfo.perlin",
             "game.health", "game.armor", "game.bomb")
 CONDITIONS = ("caps_lock", "num_lock", "mic_muted", "layout_ru", "layout_en", "time_range",
-              "idle_sec", "process", "locked")
+              "idle_sec", "process", "locked", "game.t", "game.ct")
 
 RETIRED_KINDS = {"audio_vu_stereo", "edge_mirror", "edge_impact", "side_gauge",
                  "side_scanner", "side_hud_status", "side_waterfall"}

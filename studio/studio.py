@@ -436,6 +436,8 @@ class Studio:
         fresh = now-signals.get("game.at",0) < 8
         if fresh and values["game.health"] < signals.get("game.health",0):
             signals["game.damage_at"] = now
+        if fresh and values.get("game.kills",0) > signals.get("game.kills",0):
+            signals["game.kill_at"] = now
         planted, seconds = values.pop("game.planted"), values.pop("game.countdown")
         outcome, result = values.pop("game.bomb_result"), values.pop("game.result")
         if planted:

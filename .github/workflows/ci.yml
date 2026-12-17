@@ -25,4 +25,11 @@ jobs:
       - run: python tests/timing.py
       - run: python tests/rgbpack_sdk.py
       - run: python tests/kd98_protocol.py
+      - run: python tests/keymap_test.py
+      - run: python tests/dial_test.py
+      - run: python tests/game_test.py
+      - run: python tests/osd_test.py
+      - run: python tests/overlay_test.py
+      - run: python tests/package_test.py
+      - run: node tests/browser.cjs
       - run: python tools/package.py

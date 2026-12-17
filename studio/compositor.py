@@ -15,6 +15,110 @@ TRANSPARENT = (BLACK, 0.)
 SPECTRUM = ("#FF0000", "#FF8000", "#FFFF00", "#00FF00", "#00FFFF", "#0000FF", "#FF00FF")
 LUMA = (.2126,.7152,.0722)
 F_ROW = {key: index for index,key in enumerate(sorted(SMART["f_row"]))}
+CODES = {key["code"]: key["index"] for key in KEYS}
+DIGITS = {CODES[f"Digit{(n+1)%10}"]: n for n in range(10)}       # 1 2 … 9 0: health in tenths
+NUM_DIGITS = {CODES[f"Numpad{n}"]: n for n in range(1,10)}        # three keys per ten seconds of the bomb
+NUM_ZERO, RELOAD, USE, BUY = CODES["Numpad0"], CODES["KeyR"], CODES["KeyE"], CODES["KeyB"]
+NUMPAD = {index for code,index in CODES.items() if code.startswith("Num")}
+KILLS = {CODES[code]: n for n,code in enumerate(("KeyZ","KeyX","KeyC","KeyV","KeyB"))}  # kills of the round
+BOMB_SECONDS = 40
+
+
+def game_hud(key, state, now, tint):
+    """One key of the game layer: (colour or None, strength).
+
+    Health fills 1…0 in the layer's gradient and blinks when low, armour fills
+    F1…F12, R blinks red as a reload reminder. A planted bomb is counted on the numpad:
+    0 blinks, 1…9 light up one by one (a row is ten seconds), the last ten
+    seconds blink and the last five alternate with white. Z X C V B count the
+    kills of the round, headshots first in gold; B is green in freeze time and
+    E while a bomb is planted and the player carries a defuse kit. Being
+    flashed, a hit, the plant, the explosion or the defuse and the end of a
+    round take the whole keyboard for a moment, smoke greys it. A dead
+    player's keyboard is grey and keeps only the bomb.
+    """
+    get = state.get
+    red, green = from_hex("#FF2A1F"), from_hex("#35D07F")
+    dead = bool(get("game.dead"))
+    flashed = get("game.flashed",0)
+    if flashed > .05 and not dead:
+        return from_hex("#FFFFFF"), flashed
+    # The end of the bomb takes the whole keyboard for two seconds: red for the explosion, blue for
+    # the defuse. The round result waits for it.
+    ended = now-get("game.bomb_end_at",-100.)
+    if get("game.bomb_result") and 0 <= ended < 2:
+        return (red if get("game.bomb_result") == "exploded" else from_hex("#4DA3FF")), 1-(ended/2)**2
+    result_age = now-max(get("game.result_at",-100.),get("game.bomb_end_at",-100.)+2)
+    if get("game.result") and 0 <= result_age < 3:
+        return (green if get("game.result") > 0 else red), .25+.45*(.5+.5*cos(result_age*tau*1.5))
+    # The plant itself is a short red pulse over everything: the numpad alone is easy to miss.
+    planted = get("game.bomb_at")
+    pulse = 1-(now-planted)/.6 if planted is not None and 0 <= now-planted < .6 else 0.
+    color, strength = None, 0.
+    # After death the packets describe whoever is being watched: none of it is shown.
+    health = 0 if dead else get("game.health",0)
+    if dead and key not in NUMPAD:
+        return (red, pulse) if pulse > .8 else (from_hex("#3A3F46"), .8)
+    if dead:
+        pass
+    elif key in KILLS:
+        kills = get("game.kills",0)
+        if KILLS[key] < kills:
+            # The newest kill flashes white before it takes its colour.
+            new = KILLS[key] == kills-1 and 0 <= now-get("game.kill_at",-100.) < .25
+            color = from_hex("#FFFFFF") if new else from_hex("#FFC83D") if KILLS[key] < get("game.headshots",0) else green
+            strength = 1. if new else .9
+        elif key == BUY and get("game.buy"):
+            color, strength = green, .6  # freeze time: the buy menu key
+    elif key == USE:
+        if get("game.kit") and planted is not None:
+            color, strength = green, .9  # a planted bomb and a defuse kit in the pocket
+    elif key in DIGITS:
+        level = clamp(health*10-DIGITS[key])
+        if level:
+            color, strength = tint(health), level*(1. if health > .25 or now*3%1 < .5 else .35)
+    elif key in F_ROW:
+        level = clamp(get("game.armor",0)*12-F_ROW[key])
+        if level:
+            color, strength = from_hex("#4DA3FF"), level
+    elif key == RELOAD and health:
+        ammo = get("game.ammo",1)
+        # A reload reminder that escalates the way the bomb countdown does. It rests while reloading.
+        if get("game.reloading"):
+            color, strength = from_hex("#E8ECF0"), .45
+        elif ammo <= 0:
+            color, strength = (red if now*8%1 < .5 else from_hex("#FFFFFF")), 1.
+        elif ammo <= .25:
+            color, strength = red, 1. if now*4%1 < .5 else .12
+        elif ammo <= .5:
+            color, strength = red, 1. if now*2%1 < .5 else .1
+    if key in NUMPAD:
+        left = BOMB_SECONDS-(now-planted) if planted is not None else 0
+        if left > 0:
+            passed = BOMB_SECONDS-left
+            if left <= 5:
+                color, strength = (red if now*8%1 < .5 else from_hex("#FFFFFF")), 1.
+            elif left <= 10:
+                color, strength = red, 1. if now*4%1 < .5 else .12
+            elif key == NUM_ZERO:
+                color, strength = red, 1. if now*2%1 < .5 else .1
+            elif key in NUM_DIGITS:
+                fill = clamp(passed/(10/3)-(NUM_DIGITS[key]-1))
+                if fill:
+                    color, strength = red, 1. if fill >= 1 else .12+.3*fill
+    if pulse > strength:
+        color, strength = red, pulse
+    if dead:
+        return (color, strength) if color is not None else (from_hex("#3A3F46"), .8)
+    if color is None and get("game.burning",0) > .05:
+        color, strength = from_hex("#FF7A1A"), .3 if now*6%1 < .5 else .55
+    smoke = get("game.smoked",0)*.6
+    if smoke > .05 and smoke > strength:
+        color, strength = from_hex("#9AA0A6"), smoke
+    hit = now-get("game.damage_at",-100.)
+    if 0 <= hit < .22 and 1-hit/.22 > strength:
+        color, strength = red, 1-hit/.22
+    return color, strength
 
 
 def srgb(value):
@@ -488,16 +592,7 @@ class Renderer:
                     strength = clamp(1-abs(hypot(x-.5,y-.5)*2-age*layer["speed"]*2)/(.13*layer["width"])) if 0<=age<1 else 0.
                     t = clamp(age)
             elif kind=="game_state":
-                health,armor,bomb = (state.get("game."+name,0) for name in ("health","armor","bomb"))
-                row = LIGHTS[key].get("row",-1)
-                if key in F_ROW:
-                    t,strength=0.,clamp(bomb*12-F_ROW[key])
-                else:
-                    level = armor if row==5 else health
-                    t,strength = (.5 if row==5 else 1),float(level>0 and x<=level)
-                damage = now-state.get("game.damage_at",0)
-                if 0<=damage<.22:
-                    color,strength=from_hex("#FF0000"),max(strength,1-damage/.22)
+                color,strength = game_hud(key,state,now,lambda level: compiled.color(ease(level,curve),exact))
             elif kind in ("screen_ambilight","media_gif"):
                 frame = (state.get("screen.frame",()) if kind=="screen_ambilight"
                          else state.get("media.frames",{}).get(layer.get("media",compiled.data["id"]),()))

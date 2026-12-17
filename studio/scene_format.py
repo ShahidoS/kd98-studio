@@ -18,7 +18,7 @@ PACK_FORMAT = "kd98-studio.pack"
 LEGACY_FORMAT = "akko-studio.scene"
 LEGACY_PACK_FORMAT = "akko-studio.pack"
 VERSION = 3
-PRESET_VERSION = 5
+PRESET_VERSION = 12
 LEGACY_PRESET_IDS = {
     "contour", "tide", "copper", "signal", "laser", "redline", "arctic", "duet", "metronome",
     "wasd", "arrows", "rgbrows", "polar-radar", "plasma-window", "desk-scene", "bass-spectrum",
@@ -30,7 +30,25 @@ def library_from_profile(profile):
     if profile is None:
         return {scene["id"]: scene for scene in defaults()}
     scenes = {scene["id"]: scene for item in profile["scenes"] if (scene := normalize(item))}
-    if profile.get("presetVersion") == PRESET_VERSION:
+    version = profile.get("presetVersion")
+    if version == PRESET_VERSION or type(version) is int and version > PRESET_VERSION:
+        return scenes
+    if profile.get("presetVersion") in (5,6,7,8,9,10,11):
+        previous = {s["id"]: s for s in defaults(profile["presetVersion"])}
+        current = library_from_profile(None)
+        rules = profile.get("rules") if isinstance(profile.get("rules"), list) else []
+        in_use = {profile.get("active"), *(rule.get("scene") for rule in rules if isinstance(rule, dict))}
+        for key, scene in list(scenes.items()):
+            if key in previous and {**scene, "favorite":False} == previous[key]:
+                if key in current:
+                    scenes[key] = {**current[key], "favorite":scene["favorite"]}
+                elif not scene["favorite"] and key not in in_use:
+                    del scenes[key]  # a retired preset the user never touched
+                else:
+                    scenes[key] = {**scene, "tags":[tag for tag in scene["tags"] if tag != "Новое"]}
+        for key, scene in current.items():
+            if key not in previous:
+                scenes.setdefault(key, scene)
         return scenes
     return {**library_from_profile(None),
             **{key: scene for key, scene in scenes.items() if key not in LEGACY_PRESET_IDS}}

@@ -9,8 +9,8 @@ import sys
 from audio import CLSID, ENUM, HRESULT, POINTER, VOLUME, call
 
 
-def microphone_mute():
-    """Read the default communications microphone mute without recording sound."""
+def endpoint_state(flow, role):
+    """(level 0…1, muted) of a default audio endpoint, or None. Read only: nothing is recorded or changed."""
     ole = c.OleDLL("ole32")
     enumerator,mic,volume = POINTER(),POINTER(),POINTER()
     out=c.POINTER(POINTER)
@@ -20,13 +20,14 @@ def microphone_mute():
         return None
     try:
         ole.CoCreateInstance(c.byref(CLSID),None,23,c.byref(ENUM),c.byref(enumerator))
-        if call(enumerator,4,HRESULT,(c.c_int,c.c_int,out),1,2,c.byref(mic))<0:
+        if call(enumerator,4,HRESULT,(c.c_int,c.c_int,out),flow,role,c.byref(mic))<0:
             return None
         if call(mic,3,HRESULT,(POINTER,w.UINT,POINTER,out),c.byref(VOLUME),23,None,c.byref(volume))<0:
             return None
-        muted=w.BOOL()
-        if call(volume,15,HRESULT,(c.POINTER(w.BOOL),),c.byref(muted))>=0:
-            return bool(muted.value)
+        muted,level=w.BOOL(),c.c_float()
+        if (call(volume,15,HRESULT,(c.POINTER(w.BOOL),),c.byref(muted))>=0
+                and call(volume,9,HRESULT,(c.POINTER(c.c_float),),c.byref(level))>=0):
+            return max(0.,min(1.,level.value)),bool(muted.value)
         return None
     except OSError:
         return None
@@ -35,6 +36,12 @@ def microphone_mute():
             if item:
                 call(item,2,w.UINT,())
         ole.CoUninitialize()
+
+
+def microphone_mute():
+    """Mute of the default communications microphone."""
+    state = endpoint_state(1,2)
+    return None if state is None else state[1]
 
 
 class WindowsState:
@@ -75,6 +82,9 @@ class WindowsState:
         muted=microphone_mute()
         if muted is not None:
             result["mic_muted"]=muted
+        speakers=endpoint_state(0,1)
+        if speakers is not None:
+            result["sys.volume"],result["sys.muted"]=speakers
         desktop = self.user.OpenInputDesktop(0,False,0x100)
         result["locked"] = not desktop
         if desktop:
@@ -109,17 +119,18 @@ class WindowsState:
         return result
 
 
+BOMB_SECONDS = 40  # CS2 C4 timer. A player's game does not send the countdown, so Studio keeps its own.
+
+
 def game_signal(data, clamp):
-    player = data.get("player", {})
-    player = player if isinstance(player,dict) else {}
-    hero = data.get("hero", {})
-    hero = hero if isinstance(hero,dict) else {}
+    """Reduce a GSI packet (CS2, Dota 2 or a custom adapter) to the values a scene uses."""
+    def section(source, name):
+        value = source.get(name, {})
+        return value if isinstance(value, dict) else {}
+    player, hero, bomb = section(data,"player"), section(data,"hero"), section(data,"bomb")
+    countdown, game_round = section(data,"phase_countdowns"), section(data,"round")
     state = player.get("state", player)
     state = state if isinstance(state,dict) else {}
-    bomb = data.get("bomb",{})
-    bomb = bomb if isinstance(bomb,dict) else {}
-    countdown = data.get("phase_countdowns",{})
-    countdown = countdown if isinstance(countdown,dict) else {}
     def ratio(value, maximum):
         try:
             return clamp(float(value)/max(1.,float(maximum)))
@@ -128,6 +139,35 @@ def game_signal(data, clamp):
     health = ratio(state.get("health",hero.get("health",data.get("health",0))),
                    hero.get("max_health",data.get("maxHealth",100)))
     armor = ratio(state.get("armor",data.get("armor",0)),data.get("maxArmor",100))
-    bomb_value = countdown.get("phase_ends_in",45) if countdown.get("phase") in ("bomb","planted") else 45
-    bomb_value = bomb.get("countdown",bomb_value) if bomb.get("state")=="planted" or countdown.get("phase")=="bomb" else 0
-    return {"game.health":health,"game.armor":armor,"game.bomb":ratio(bomb_value,45)}
+    # Clip of the weapon in hand. Knives and grenades have no clip: treat them as full.
+    ammo, reloading = 1., False
+    for weapon in section(player,"weapons").values():
+        if isinstance(weapon,dict) and weapon.get("state") in ("active","reloading") and "ammo_clip_max" in weapon:
+            ammo, reloading = ratio(weapon.get("ammo_clip",0),weapon["ammo_clip_max"]), weapon["state"]=="reloading"
+    # Observers get the countdown, players only the fact that the bomb is planted.
+    planted = (game_round.get("bomb")=="planted" or bomb.get("state") in ("planted","defusing")
+               or countdown.get("phase")=="bomb")
+    seconds = bomb.get("countdown") if bomb.get("state") in ("planted","defusing") else (
+        countdown.get("phase_ends_in") if countdown.get("phase")=="bomb" else None)
+    try:
+        seconds = min(float(BOMB_SECONDS),max(0.,float(seconds))) if seconds is not None else None
+    except (TypeError,ValueError,OverflowError):
+        seconds = None
+    outcome = game_round.get("bomb") if game_round.get("bomb") in ("defused","exploded") else ""
+    def count(name):
+        value = state.get(name,0)
+        return min(5,max(0,value)) if type(value) is int else 0
+    kills = count("round_kills")
+    # A dead player's packets carry the player being watched, under that player's id.
+    own, shown = section(data,"provider").get("steamid"), player.get("steamid")
+    watching = isinstance(own,str) and isinstance(shown,str) and own != shown
+    dead = player.get("activity")=="playing" and (watching or health <= 0)
+    team, winner = player.get("team"), game_round.get("win_team")
+    result = 0 if game_round.get("phase")!="over" or not isinstance(team,str) or not isinstance(winner,str) else (
+        1 if team==winner else -1)
+    return {"game.health":health,"game.armor":armor,"game.ammo":ammo,
+            "game.flashed":ratio(state.get("flashed",0),255),"game.burning":ratio(state.get("burning",0),255),
+            "game.planted":planted,"game.countdown":seconds,"game.bomb_result":outcome,"game.result":result,
+            "game.t":team=="T","game.ct":team=="CT","game.smoked":ratio(state.get("smoked",0),255),
+            "game.kills":kills,"game.headshots":min(kills,count("round_killhs")),"game.dead":dead,
+            "game.reloading":reloading,"game.buy":game_round.get("phase")=="freezetime","game.kit":"defusekit" in state}

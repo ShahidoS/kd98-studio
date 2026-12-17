@@ -1,0 +1,39 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="KD98 Studio" Manufacturer="KD98 Studio contributors" Version="$(var.Version)"
+           Scope="perUser" Language="1049" Codepage="1251" UpgradeCode="CE55E013-C620-4A99-82D4-641795EC2FA4">
+    <MajorUpgrade DowngradeErrorMessage="Установлена более новая версия KD98 Studio."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Icon Id="StudioIcon.ico" SourceFile="../studio/web/kd98-studio.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="StudioIcon.ico"/>
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf"/>
+    <ui:WixUI Id="WixUI_FeatureTree"/>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="KD98 Studio">
+          <Component Id="StudioFiles" Guid="603C4343-F574-4AA2-8756-7B7D51AC3BCB">
+            <File Id="StudioExe" Source="KD98 Studio.exe" KeyPath="yes"/>
+            <File Id="Licenses" Source="LICENSE.txt"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartLink" Guid="0913CD3E-D98B-4BE2-B112-AC064F943356">
+        <Shortcut Id="MenuShortcut" Name="KD98 Studio" Target="[#StudioExe]" WorkingDirectory="INSTALLFOLDER" Icon="StudioIcon.ico"/>
+        <RegistryValue Root="HKCU" Key="Software\KD98Studio" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopLink" Guid="8D2E741D-9AE8-42B9-B5C6-BDDDE95A134F">
+        <Shortcut Id="DesktopShortcut" Name="KD98 Studio (x64)" Target="[#StudioExe]" WorkingDirectory="INSTALLFOLDER" Icon="StudioIcon.ico"/>
+        <RegistryValue Root="HKCU" Key="Software\KD98Studio" Name="Desktop" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Studio" Title="KD98 Studio" Description="Редактор RGB и назначений Fn, среда Python и ярлык в меню «Пуск»." AllowAbsent="no">
+      <ComponentRef Id="StudioFiles"/><ComponentRef Id="StartLink"/>
+    </Feature>
+    <Feature Id="Desktop" Title="Ярлык на рабочем столе" Description="Создать ярлык KD98 Studio (x64).">
+      <ComponentRef Id="DesktopLink"/>
+    </Feature>
+  </Package>
+</Wix>

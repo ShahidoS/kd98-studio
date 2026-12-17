@@ -10,3 +10,5 @@ profile-kd98.json
 *.vendor
 *.bin
 *.rgbpack
+keymap-kd98.json
+keymap-kd98.damaged-*.json

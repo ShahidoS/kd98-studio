@@ -139,9 +139,10 @@ function renderLibrary() {
   const scroll = $("scenes").scrollTop;
   const tones = [["#8ce8cd","#56b8ef","#b688f5"], ["#829bf5","#a0a8ef","#4cc8e5"], ["#ecb179","#ff845c","#b87baf"]];
   const query = $("scene-filter").value.trim().toLocaleLowerCase();
+  const group = document.querySelector("#scene-groups [aria-pressed=true]")?.dataset.group;
   const favorites = $("favorite-filter").getAttribute("aria-pressed")==="true";
   $("favorite-scene").textContent = scene?.favorite ? "Убрать из избранного" : "Добавить в избранное";
-  $("scenes").innerHTML = library.filter(entry => (!favorites || entry.favorite) &&
+  $("scenes").innerHTML = library.filter(entry => (!group || entry.tags.includes(group)) && (!favorites || entry.favorite) &&
     [entry.name,...entry.tags].join(" ").toLocaleLowerCase().includes(query)).map((entry, index) => {
     const colors = entry.palette.length ? entry.palette : tones[index % tones.length];
     return `<button class="scene-button ${entry.id === scene?.id ? "active" : ""}" data-scene="${entry.id}"
@@ -494,6 +495,8 @@ function updateUSB(frame) {
   if (frame.detail) alertText(frame.detail, status === "retry");
 }
 
+let reconnect = null;
+
 function startPreview() {
   const channel = new EventSource("/api/events?token=" + encodeURIComponent(token));
   channel.onmessage = event => {
@@ -511,6 +514,18 @@ function startPreview() {
   };
   channel.onerror = () => {
     $("usb-state").lastElementChild.textContent = "Связь с Studio потеряна";
+    // A restarted Studio issues a new token and rejects the old stream for good.
+    if (channel.readyState !== EventSource.CLOSED || reconnect) return;
+    reconnect = setInterval(async () => {
+      try {
+        const answer = await fetch("/api/state");
+        if (!answer.ok) return;
+        clearInterval(reconnect);
+        reconnect = null;
+        if ((await answer.json()).token !== token) location.reload();
+        else startPreview();
+      } catch {}
+    }, 2000);
   };
   return channel;
 }
@@ -790,6 +805,13 @@ async function start() {
   layout = data.keys;
   initializePro(data);
   document.querySelectorAll("[data-icon]").forEach(element => element.insertAdjacentHTML("afterbegin",icon(element.dataset.icon)));
+  $("scene-groups").onclick = event => {
+    const target = event.target.closest("[data-group]");
+    if (!target) return;
+    for (const button of $("scene-groups").children) button.setAttribute("aria-pressed",button === target);
+    renderLibrary();
+    $("scenes").scrollTop = 0;
+  };
   buildKeyboard(); buildEffectMenu();
   loadScene(data);
   startHandlers(); startProHandlers(); startPreview();
